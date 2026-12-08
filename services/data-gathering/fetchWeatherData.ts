@@ -42,6 +42,21 @@ function getDayName(dateStr: string): string {
   return date.toLocaleDateString("en-US", { weekday: "short" });
 }
 
+function getHourLabel(timeStr: string): string {
+  const hour = parseInt(timeStr.slice(11, 13), 10);
+  if (Number.isNaN(hour)) return "";
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour12} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+function getPrecipType(code: number, tempF: number): "rain" | "snow" {
+  const isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+  if (isSnow) return "snow";
+  const isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  if (isRain) return "rain";
+  return tempF <= 32 ? "snow" : "rain";
+}
+
 export async function fetchWeatherData(slideId: string) {
   const coordinates = useGeneralStore.getState().coordinates;
   const hasExistingData = !!useWeatherStore.getState().slides[slideId]?.weatherData;
@@ -86,7 +101,24 @@ export async function fetchWeatherData(slideId: string) {
       icon: getWeatherIcon(data.daily.weather_code[i]),
     }));
 
-    useWeatherStore.getState().setWeatherData(slideId, { current, daily });
+    const hourlyTimes: string[] = data.hourly?.time ?? [];
+    const hourly = hourlyTimes.map((timeStr: string, i: number) => {
+      const code = data.hourly.weather_code?.[i] ?? 0;
+      const rain = data.hourly.precipitation_probability?.[i];
+      const temp = data.hourly.temperature_2m?.[i] ?? 0;
+      return {
+        time: timeStr,
+        hourLabel: i === 0 ? "Now" : getHourLabel(timeStr),
+        temp: Math.round(temp),
+        condition: getWeatherCondition(code),
+        code,
+        // Chance of any precipitation; null when the model has no probability for that hour
+        rainChance: typeof rain === "number" ? Math.round(rain) : null,
+        precipType: getPrecipType(code, temp),
+      };
+    });
+
+    useWeatherStore.getState().setWeatherData(slideId, { current, daily, hourly });
     useWeatherStore.getState().setDataError(slideId, false);
 
     console.log("[WEATHER] Data fetched successfully for slide:", slideId);

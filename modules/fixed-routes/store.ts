@@ -59,6 +59,13 @@ interface FixedRouteSlideData {
   bgImage: string;
   logoImage: string;
   selectedStop: any;
+  // Other stops whose arrivals are combined with selectedStop on this screen (e.g. a bus
+  // stop next to a rail station). Same shape as selectedStop.
+  additionalStops?: any[];
+  // Tag each arrival row with the stop it leaves from (only used with additionalStops)
+  showStopNames?: boolean;
+  // Optional on-screen names for those tags, keyed by stop id; blank = the agency's name
+  stopLabels?: Record<string, string>;
   serviceSelections?: ServiceSelection[];
   dataError: boolean;
   outageMessage: string;
@@ -96,6 +103,9 @@ interface SlideStore {
   setBgImage: (slideId: string, bgImage: string) => void;
   setLogoImage: (slideId: string, bgImage: string) => void;
   setSelectedStop: (slideId: string, stop: any) => void;
+  setAdditionalStops: (slideId: string, stops: any[]) => void;
+  setShowStopNames: (slideId: string, show: boolean) => void;
+  setStopLabels: (slideId: string, labels: Record<string, string>) => void;
   setServiceSelections: (slideId: string, selections: ServiceSelection[]) => void;
   setScheduleData: (slideId: string, scheduleData: any) => void;
   setIsLoading: (slideId: string, isLoading: boolean) => void;
@@ -238,6 +248,24 @@ export const useFixedRouteStore = create<SlideStore>()(
             ...state.slides,
             [slideId]: { ...(state.slides[slideId] || {}), selectedStop: stop },
           },
+        })),
+
+      setAdditionalStops: (slideId, stops) =>
+        set((state) => ({
+          slides: {
+            ...state.slides,
+            [slideId]: { ...(state.slides[slideId] || {}), additionalStops: stops },
+          },
+        })),
+
+      setShowStopNames: (slideId, show) =>
+        set((state) => ({
+          slides: { ...state.slides, [slideId]: { ...(state.slides[slideId] || {}), showStopNames: show } },
+        })),
+
+      setStopLabels: (slideId, labels) =>
+        set((state) => ({
+          slides: { ...state.slides, [slideId]: { ...(state.slides[slideId] || {}), stopLabels: labels } },
         })),
 
       setServiceSelections: (slideId, selections) =>

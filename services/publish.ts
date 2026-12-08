@@ -208,6 +208,23 @@ export function buildPublishPayload() {
           };
         }
 
+        // Extra stops combined onto this screen.
+        screenObj.data.additionalStops = (slideData.additionalStops || []).map((stop: any) => ({
+          id: stop.id,
+          name: stop.name,
+          lat: stop.lat,
+          lon: stop.lon,
+          services: (stop.services || []).map((svc: any) => ({
+            id: svc.id,
+            organizationId: svc.organizationId,
+            agencyName: svc.agencyName,
+            _stopIds: svc._stopIds?.length ? svc._stopIds : [stop.id],
+          })),
+        }));
+
+        screenObj.data.showStopNames = slideData.showStopNames ?? false;
+        screenObj.data.stopLabels = slideData.stopLabels ?? {};
+
         if (serviceSelections) {
           screenObj.data.serviceSelections = serviceSelections.map((s: any) => ({
             serviceId: s.serviceId,
@@ -420,7 +437,7 @@ export function buildPublishPayload() {
       const slideData = slides[slide.id];
 
       if (slideData) {
-        const { title, backgroundColor, contentBackgroundColor, bgImage, titleColor, textColor, logoImage, titleTextSize, contentTextSize } = slideData;
+        const { title, backgroundColor, contentBackgroundColor, bgImage, titleColor, textColor, logoImage, titleTextSize, contentTextSize, forecastMode } = slideData;
 
         screenObj.data.title = title;
         screenObj.data.backgroundColor = backgroundColor;
@@ -431,6 +448,7 @@ export function buildPublishPayload() {
         screenObj.data.logoImage = logoImage;
         screenObj.data.titleTextSize = titleTextSize;
         screenObj.data.contentTextSize = contentTextSize;
+        screenObj.data.forecastMode = forecastMode === 'hourly' ? 'hourly' : 'daily';
       } else {
         missingSlides.push(`weather (${slide.id})`);
       }

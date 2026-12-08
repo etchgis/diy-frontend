@@ -14,6 +14,9 @@ export async function GET(req: NextRequest) {
     `?latitude=${lat}&longitude=${lng}` +
     `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min` +
+    // forecast_hours starts the hourly series at the current hour instead of midnight.
+    `&hourly=temperature_2m,weather_code,precipitation_probability` +
+    `&forecast_hours=12` +
     `&temperature_unit=fahrenheit` +
     `&wind_speed_unit=mph` +
     `&timezone=auto`;

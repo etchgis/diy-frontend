@@ -4,6 +4,7 @@ import { useGeneralStore } from "@/stores/general";
 import { fetchCitibikeData } from "@/services/data-gathering/fetchCitibikeData";
 import { fetchAllStops } from "@/services/data-gathering/fetchAllStops";
 import { useResScale } from "@/hooks/useResScale";
+import { getMapAnnotations, type MapAnnotation } from "@/config/mapAnnotations";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import Footer from "@/components/shared-components/footer";
@@ -68,6 +69,9 @@ export default function CitibikePreview({
     (a, b) => a?.lat === b?.lat && a?.lng === b?.lng
   );
   const defaultFontFamily = useGeneralStore((state) => state.defaultFontFamily);
+  // Hand-placed labels for this specific screen (e.g. a building entrance); empty for most.
+  const shortcode = useGeneralStore((state) => state.shortcode);
+  const mapAnnotations = getMapAnnotations(shortcode);
   const showFooter = useGeneralStore((state) => state.slides.find((s) => s.id === slideId)?.showFooter ?? true);
   const logoBaseHeight = useGeneralStore((state) => state.logoBaseHeight);
   const resolution = useGeneralStore((state) => state.resolution);
@@ -168,7 +172,7 @@ export default function CitibikePreview({
 
   useEffect(() => {
     if (isMapLoadedRef.current) addMarkers();
-  }, [stationData, providerData]);
+  }, [stationData, providerData, mapAnnotations]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -274,12 +278,77 @@ export default function CitibikePreview({
       }
     }
 
-    if (stationData.length > 0) {
+    for (const annotation of mapAnnotations) {
+      const marker = new mapboxgl.Marker({ element: createAnnotationElement(annotation, scale), anchor: "bottom" })
+        .setLngLat([annotation.lng, annotation.lat])
+        .addTo(mapRef.current);
+      // Above the station dots and the transit stop labels (z-index 20)
+      const wrapper = marker.getElement();
+      if (wrapper) wrapper.style.zIndex = "25";
+      markersRef.current.push(marker);
+    }
+
+    if (stationData.length > 0 || mapAnnotations.length > 0) {
       const bounds = new mapboxgl.LngLatBounds();
       bounds.extend([coordinates.lng, coordinates.lat]);
       for (const s of stationData) bounds.extend([s.lon, s.lat]);
+      // Keep site labels in view even when they sit outside the station search radius
+      for (const a of mapAnnotations) bounds.extend([a.lng, a.lat]);
       mapRef.current.fitBounds(bounds, { padding: 50, maxZoom: 16 });
     }
+  }
+
+  // A callout bubble with a pointer, anchored at its bottom tip. The entrance is a solid
+  // red callout (matching the red "you are here" dot); the ferry mirrors the transit labels.
+  function createAnnotationElement(annotation: MapAnnotation, scale: number): HTMLDivElement {
+    const isEntrance = annotation.kind === "entrance";
+    const triSize = Math.round(7 * scale);
+    const fill = isEntrance ? "#DC2626" : "rgba(255,255,255,0.9)";
+
+    const el = document.createElement("div");
+    el.style.cssText = `display: flex; flex-direction: column; align-items: center; pointer-events: none;`;
+
+    const bubble = document.createElement("div");
+    bubble.style.cssText = `
+      background: ${fill};
+      color: ${isEntrance ? "white" : "#1f2937"};
+      border: ${Math.round(2 * scale)}px solid ${isEntrance ? "white" : "rgba(0,0,0,0.08)"};
+      border-radius: ${Math.round(6 * scale)}px;
+      padding: ${Math.round(4 * scale)}px ${Math.round(7 * scale)}px;
+      display: flex; gap: ${Math.round(5 * scale)}px; align-items: center;
+      font-size: ${Math.round(13 * scale)}px; font-weight: 800;
+      font-family: sans-serif; line-height: 1; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    `;
+
+    if (!isEntrance) {
+      const badge = document.createElement("div");
+      badge.style.cssText = `
+        background: #0B6EA8; color: white;
+        font-size: ${Math.round(10 * scale)}px; font-weight: 900; letter-spacing: 0.04em;
+        padding: ${Math.round(3 * scale)}px ${Math.round(4 * scale)}px;
+        border-radius: ${Math.round(4 * scale)}px;
+      `;
+      badge.textContent = "FERRY";
+      bubble.appendChild(badge);
+    }
+
+    const text = document.createElement("span");
+    text.textContent = annotation.label;
+    bubble.appendChild(text);
+
+    const triangle = document.createElement("div");
+    triangle.style.cssText = `
+      width: 0; height: 0;
+      border-left: ${triSize}px solid transparent;
+      border-right: ${triSize}px solid transparent;
+      border-top: ${triSize}px solid ${fill};
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,0.2));
+    `;
+
+    el.appendChild(bubble);
+    el.appendChild(triangle);
+    return el;
   }
 
   async function addTransitStopMarkers() {

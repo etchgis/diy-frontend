@@ -29,6 +29,9 @@ export default function WeatherSlide({ slideId, handleDelete, handlePreview, han
   const contentTextSize = useWeatherStore((state) => state.slides[slideId]?.contentTextSize || 5);
   const setContentTextSize = useWeatherStore((state) => state.setContentTextSize);
 
+  const forecastMode = useWeatherStore((state) => state.slides[slideId]?.forecastMode === 'hourly' ? 'hourly' : 'daily');
+  const setForecastMode = useWeatherStore((state) => state.setForecastMode);
+
   const showTitle = useWeatherStore((state) => state.slides[slideId]?.showTitle !== false);
   const setShowTitle = useWeatherStore((state) => state.setShowTitle);
 
@@ -53,7 +56,7 @@ export default function WeatherSlide({ slideId, handleDelete, handlePreview, han
           </div>
 
           <p className="text-[#606061] mb-6">
-            Displays current weather and a 7-day forecast based on the screen's origin location.
+            Displays current weather and a 7-day or hourly forecast based on the screen's origin location.
           </p>
 
           {/* Preview Area */}
@@ -101,6 +104,24 @@ export default function WeatherSlide({ slideId, handleDelete, handlePreview, han
               />
               Show Footer
             </label>
+          </div>
+
+          <div>
+            <label className="block text-[#4a5568] font-medium mb-1 text-xs">Forecast</label>
+            <div className="flex rounded border border-[#cbd5e0] overflow-hidden text-xs">
+              {([['daily', '7-Day'], ['hourly', 'Hourly']] as const).map(([mode, label], i) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={forecastMode === mode}
+                  onClick={() => setForecastMode(slideId, mode)}
+                  className={`flex-1 px-3 py-1 transition-colors ${i > 0 ? 'border-l border-[#cbd5e0]' : ''} ${forecastMode === mode ? 'bg-blue-600 text-white' : 'bg-white text-[#4a5568] hover:bg-gray-50'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-[#718096] mt-1">Hourly shows the next 7 hours with chance of rain or snow.</p>
           </div>
 
           <div>

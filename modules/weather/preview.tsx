@@ -9,6 +9,29 @@ import Footer from "@/components/shared-components/footer";
 import WeatherIcon from "@/components/shared-components/weather-icon";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
 
+// Same row count as the 7-day list, so both layouts fit the panel at every text size.
+const HOURLY_ROW_COUNT = 7;
+
+function RainDrop() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" style={{ width: "0.8em", height: "0.8em", flexShrink: 0 }}>
+      <path d="M8 1.5 C8 1.5 3 7.2 3 10.2 a5 5 0 0 0 10 0 C13 7.2 8 1.5 8 1.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Snowflake() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" style={{ width: "0.85em", height: "0.85em", flexShrink: 0 }}>
+      <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none">
+        <line x1="8" y1="1.5" x2="8" y2="14.5" />
+        <line x1="2.4" y1="4.75" x2="13.6" y2="11.25" />
+        <line x1="2.4" y1="11.25" x2="13.6" y2="4.75" />
+      </g>
+    </svg>
+  );
+}
+
 export default function WeatherPreview({
   slideId,
   previewMode = false,
@@ -51,6 +74,9 @@ export default function WeatherPreview({
   const showTitle = useWeatherStore(
     (state) => state.slides[slideId]?.showTitle !== false
   );
+  const forecastMode = useWeatherStore(
+    (state) => state.slides[slideId]?.forecastMode === "hourly" ? "hourly" : "daily"
+  );
   const titleTextSize = useWeatherStore(
     (state) => state.slides[slideId]?.titleTextSize || 5
   );
@@ -76,6 +102,32 @@ export default function WeatherPreview({
       fetchWeatherData(slideId);
     }
   }, [isEditor, slideId, coordinates?.lat, coordinates?.lng]);
+
+  // Weather saved before the hourly forecast existed has no hourly rows; fetch them
+  // the first time the editor switches this screen to hourly.
+  const hourlyRows = (weatherData?.hourly ?? []).slice(0, HOURLY_ROW_COUNT);
+  const needsHourlyData = forecastMode === "hourly" && !!weatherData && hourlyRows.length === 0;
+  useEffect(() => {
+    if (isEditor && needsHourlyData && coordinates?.lat && coordinates?.lng) {
+      fetchWeatherData(slideId);
+    }
+  }, [isEditor, needsHourlyData, slideId, coordinates?.lat, coordinates?.lng]);
+
+  // Fall back to the 7-day list rather than an empty panel if hourly rows are missing.
+  const showHourly = forecastMode === "hourly" && hourlyRows.length > 0;
+  const snowRowCount = hourlyRows.filter((hour: any) => hour.precipType === "snow").length;
+  const precipLabel =
+    snowRowCount === 0 ? "Chance of rain"
+    : snowRowCount === hourlyRows.length ? "Chance of snow"
+    : "Chance of rain / snow";
+  const rowStyle = (isLast: boolean) => ({
+    padding: isEditor ? "5px 0" : "1cqmin 0",
+    borderBottom: isLast ? "none" : "1px solid rgba(255,255,255,0.1)",
+    fontSize: isEditor ? `${17.6 * contentSizeMultiplier}px` : `${3.8 * contentSizeMultiplier}cqmin`,
+    gap: isEditor ? "8px" : "1cqmin",
+    minWidth: 0,
+  });
+  const rowIconSize = isEditor ? `${24 * contentSizeMultiplier}px` : `${4.5 * contentSizeMultiplier}cqmin`;
 
   return (
     <div
@@ -200,7 +252,7 @@ export default function WeatherPreview({
               </div>
             </div>
 
-            {/* Right: 7-Day Forecast */}
+            {/* Right: 7-Day or Hourly Forecast */}
             <div
               className="flex-1 flex flex-col justify-center"
               style={{
@@ -210,45 +262,68 @@ export default function WeatherPreview({
               }}
             >
               <div
-                className="font-medium mb-2"
+                className="font-medium mb-2 flex items-baseline justify-between"
                 style={{
                   fontSize: isEditor ? `${20.8 * contentSizeMultiplier}px` : `${4 * contentSizeMultiplier}cqmin`,
                   borderBottom: "1px solid rgba(255,255,255,0.2)",
                   paddingBottom: isEditor ? "4px" : "0.5cqmin",
+                  gap: isEditor ? "8px" : "1cqmin",
                 }}
               >
-                7-Day Forecast
+                <span>{showHourly ? "Hourly Forecast" : "7-Day Forecast"}</span>
+                {showHourly && (
+                  <span className="font-normal flex-shrink-0" style={{ fontSize: "0.65em", opacity: 0.7 }}>
+                    {precipLabel}
+                  </span>
+                )}
               </div>
-              {weatherData.daily.map((day: any, i: number) => {
-                const dayOfMonth = new Date(day.date + "T12:00:00").getDate().toString().padStart(2, "0");
-                return (
-                  <div
-                    key={day.date}
-                    className="flex items-center"
-                    style={{
-                      padding: isEditor ? "5px 0" : "1cqmin 0",
-                      borderBottom:
-                        i < weatherData.daily.length - 1
-                          ? "1px solid rgba(255,255,255,0.1)"
-                          : "none",
-                      fontSize: isEditor ? `${17.6 * contentSizeMultiplier}px` : `${3.8 * contentSizeMultiplier}cqmin`,
-                      gap: isEditor ? "8px" : "1cqmin",
-                      minWidth: 0,
-                    }}
-                  >
-                    <span className="font-medium flex-shrink-0" style={{ width: "30%" }}>
-                      {day.dayName} {dayOfMonth}
-                    </span>
-                    <span className="flex-shrink-0" style={{ width: "25%" }}>
-                      {day.high}°/{day.low}°
-                    </span>
-                    <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "0.8cqmin", minWidth: 0 }}>
-                      <WeatherIcon code={day.code} size={isEditor ? `${24 * contentSizeMultiplier}px` : `${4.5 * contentSizeMultiplier}cqmin`} />
-                      <span className="truncate" style={{ opacity: 0.8 }}>{day.condition}</span>
-                    </span>
-                  </div>
-                );
-              })}
+              {showHourly
+                ? hourlyRows.map((hour: any, i: number) => (
+                    <div
+                      key={hour.time}
+                      className="flex items-center"
+                      style={rowStyle(i === hourlyRows.length - 1)}
+                    >
+                      <span className="font-medium flex-shrink-0" style={{ width: "22%" }}>
+                        {hour.hourLabel}
+                      </span>
+                      <span className="flex-shrink-0" style={{ width: "15%" }}>
+                        {hour.temp}°
+                      </span>
+                      <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "0.8cqmin", minWidth: 0 }}>
+                        <WeatherIcon code={hour.code} size={rowIconSize} />
+                        <span className="truncate" style={{ opacity: 0.8 }}>{hour.condition}</span>
+                      </span>
+                      <span
+                        className="flex items-center justify-end flex-shrink-0"
+                        style={{ gap: "0.25em", minWidth: "3.4em", opacity: hour.rainChance ? 1 : 0.6 }}
+                      >
+                        {hour.precipType === "snow" ? <Snowflake /> : <RainDrop />}
+                        {hour.rainChance == null ? "–" : `${hour.rainChance}%`}
+                      </span>
+                    </div>
+                  ))
+                : weatherData.daily.map((day: any, i: number) => {
+                    const dayOfMonth = new Date(day.date + "T12:00:00").getDate().toString().padStart(2, "0");
+                    return (
+                      <div
+                        key={day.date}
+                        className="flex items-center"
+                        style={rowStyle(i === weatherData.daily.length - 1)}
+                      >
+                        <span className="font-medium flex-shrink-0" style={{ width: "30%" }}>
+                          {day.dayName} {dayOfMonth}
+                        </span>
+                        <span className="flex-shrink-0" style={{ width: "25%" }}>
+                          {day.high}°/{day.low}°
+                        </span>
+                        <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "0.8cqmin", minWidth: 0 }}>
+                          <WeatherIcon code={day.code} size={rowIconSize} />
+                          <span className="truncate" style={{ opacity: 0.8 }}>{day.condition}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
             </div>
           </>
         )}

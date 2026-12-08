@@ -132,6 +132,56 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
     (state) => state.slides[slideId]?.serviceSelections
   );
 
+  const additionalStops = useFixedRouteStore(
+    (state) => state.slides[slideId]?.additionalStops
+  );
+  const showStopNames = useFixedRouteStore(
+    (state) => state.slides[slideId]?.showStopNames || false
+  );
+  const stopLabels = useFixedRouteStore(
+    (state) => state.slides[slideId]?.stopLabels
+  );
+
+  const combinedStopLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const stop of additionalStops || []) {
+      const label = stopLabels?.[stop.id]?.trim() || stop.name || '';
+      for (const svc of stop.services || []) {
+        const stopIds: string[] = svc._stopIds?.length ? svc._stopIds : [stop.id];
+        for (const id of stopIds) map.set(`${svc.id}:${id}`, label);
+      }
+    }
+    return map;
+  }, [additionalStops, stopLabels]);
+  const tagStops = showStopNames && combinedStopLabels.size > 0;
+  const mainStopLabel = stopLabels?.[selectedStop?.id]?.trim() || selectedStop?.name || stopName;
+
+  const renderStopTag = (item: any, baseFontSize: string) => {
+    if (!tagStops) return null;
+    const label = combinedStopLabels.get(`${item._sourceService}:${item._queryStopId}`) ?? mainStopLabel;
+    if (!label) return null;
+    return (
+      <span
+        className="truncate"
+        style={{
+          flex: "0 1 auto",
+          minWidth: "3em",
+          maxWidth: "50%",
+          marginLeft: `calc(${baseFontSize} * 0.5)`,
+          padding: "0.1em 0.5em",
+          fontSize: `calc(${baseFontSize} * 0.68)`,
+          lineHeight: 1.25,
+          fontWeight: 500,
+          border: "1px solid currentColor",
+          borderRadius: "0.45em",
+          opacity: 0.85,
+        }}
+      >
+        {label}
+      </span>
+    );
+  };
+
   // Build a merged alias map: headsignFilter (lowercase) → alias display name
   const headsignAliasMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -609,15 +659,16 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                               padding: `${description ? "10px" : "12px"}`,
                             }}
                           >
-                            <div className="flex-1 min-w-0">
+                            <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
                               <span
-                                className="block break-words leading-snug"
+                                className="min-w-0 block break-words leading-snug"
                                 style={{
                                   fontSize: `${12 * contentSizeMultiplier}px`,
                                 }}
                               >
                                 {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
                               </span>
+                              {renderStopTag(item, `${12 * contentSizeMultiplier}px`)}
                             </div>
                             <div
                               className="rounded font-bold text-center flex-shrink-0"
@@ -694,9 +745,9 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                               padding: `1cqmin 1.5cqw`,
                             }}
                           >
-                            <div className="flex-1 min-w-0">
+                            <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
                               <span
-                                className="font-medium block truncate leading-snug"
+                                className="min-w-0 font-medium block truncate leading-snug"
                                 style={{
                                   fontSize: `${
                                     2.5 * contentSizeMultiplier
@@ -705,6 +756,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                               >
                                 {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
                               </span>
+                              {renderStopTag(item, `${2.5 * contentSizeMultiplier}cqmin`)}
                             </div>
                             <div
                               className="rounded font-bold text-center flex-shrink-0"
@@ -789,15 +841,16 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                           color: tableTextColor,
                         }}
                       >
-                        <div className="flex-1 min-w-0">
+                        <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
                           <span
-                            className="font-medium block break-words leading-snug"
+                            className="min-w-0 font-medium block break-words leading-snug"
                             style={{
                               fontSize: `${14 * contentSizeMultiplier}px`,
                             }}
                           >
                             {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
                           </span>
+                          {renderStopTag(item, `${14 * contentSizeMultiplier}px`)}
                         </div>
                         <div
                           className="rounded font-bold flex-shrink-0"
@@ -886,9 +939,9 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                         }}
                       >
                         {/* Destination */}
-                        <div className="flex-1 min-w-0">
+                        <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
                           <span
-                            className="font-medium block truncate leading-snug"
+                            className="min-w-0 font-medium block truncate leading-snug"
                             style={{
                               fontSize: `${
                                 3 * contentSizeMultiplier
@@ -897,6 +950,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                           >
                             {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
                           </span>
+                          {renderStopTag(item, `${3 * contentSizeMultiplier}cqmin`)}
                         </div>
 
                         <div

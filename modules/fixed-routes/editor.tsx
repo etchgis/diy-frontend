@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Pencil,
+  X,
 } from "lucide-react";
 import FixedRoutePreview from "./preview";
 import React, { useEffect, useRef, useState, useCallback, JSXElementConstructor, ReactElement, ReactNode, ReactPortal, Key } from "react";
@@ -41,6 +42,8 @@ mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_KEY as string;
 
 // Stable empty array reference for Zustand selector
 const EMPTY_SERVICE_SELECTIONS: ServiceSelection[] = [];
+const EMPTY_STOPS: any[] = [];
+const EMPTY_STOP_LABELS: Record<string, string> = {};
 const DEFAULT_COLUMN_LABELS: [string, string] = ['Left', 'Right'];
 
 const MAX_VISIBLE_SERVICES = 3;
@@ -313,6 +316,86 @@ function computeDirectionOptions(
   return options;
 }
 
+// Stop ids one service is queried at for one stop. 
+function serviceStopIds(stop: any, svc: any): string[] {
+  return svc?._stopIds?.length ? svc._stopIds : [stop.id];
+}
+
+// Merge the services of several stops into one list keyed by service id, so a service that
+// calls at more than one of the stops is queried at all of its stop ids. 
+function mergeStopServices(stops: any[]): any[] {
+  const merged = new Map<string, any>();
+  for (const stop of stops) {
+    for (const svc of stop?.services || []) {
+      if (!svc?.id) continue;
+      const stopIds = serviceStopIds(stop, svc);
+      const routes: any[] = svc.routes || [];
+      const stopIdData = svc._stopIdData
+        || Object.fromEntries(stopIds.map((id) => [id, { routes, locationType: stop.locationType ?? 0 }]));
+
+      let target = merged.get(svc.id);
+      if (!target) {
+        target = { ...svc, routes: [], _stopIds: [], _stopIdData: {}, _incomplete: false };
+        merged.set(svc.id, target);
+      }
+      if (!routes.length) target._incomplete = true;
+      for (const route of routes) {
+        const existing = target.routes.find((r: any) => r.id === route.id);
+        if (!existing) {
+          target.routes.push({ ...route });
+        } else {
+          existing.headsigns = Array.from(new Set([...(existing.headsigns || []), ...(route.headsigns || [])]));
+        }
+      }
+      for (const id of stopIds) {
+        if (!target._stopIds.includes(id)) target._stopIds.push(id);
+      }
+      Object.assign(target._stopIdData, stopIdData);
+    }
+  }
+  return Array.from(merged.values());
+}
+
+// Stops restored from a published config only carry ids and names. Fill in routes and
+// per-direction stop ids from the loaded stops list, keeping only the stop's own services.
+function hydrateStop(stop: any, allStops: any[]): any {
+  const services: any[] = stop?.services || [];
+  if (!services.length || services.every((svc: any) => svc.routes?.length)) return stop;
+  const matches = allStops.filter((s: any) => s.name === stop.name);
+  if (!matches.length) return stop;
+  const full = deduplicateStops([stop, ...matches])[0];
+  if (!full) return stop;
+  const ownServiceIds = new Set(services.map((svc: any) => svc.id));
+  return { ...full, services: (full.services || []).filter((svc: any) => ownServiceIds.has(svc.id)) };
+}
+
+const defaultStopIdFor = (options: DirectionOption[]) =>
+  options.find((o) => o.isAllDirections)?.stopId || options[0]?.stopId || '';
+
+function StopOptionLabel({ stop }: { stop: any }) {
+  return (
+    <>
+      {stop.wheelchairBoarding === 1 && (
+        <span title="Wheelchair accessible" className="text-blue-500 flex-shrink-0">♿</span>
+      )}
+      <span>
+        {stop.name} -{" "}
+        {stop.services[0]?.agencyName || "No Agency"}
+        {stop.services.length > 1 && (
+          <span className="text-gray-400 text-xs ml-1">
+            (+{stop.services.length - 1} more)
+          </span>
+        )}
+        {stop.distance !== undefined && (
+          <span className="text-gray-500 text-sm ml-2">
+            ({formatDistance(stop.distance)})
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
 // Deduplicate stops by name for search dropdown
 // This merges all platforms/directions of the same station into one entry
 function deduplicateStops(stops: ExpandedStop[]): ExpandedStop[] {
@@ -575,6 +658,13 @@ export default function StopArrivalsSlide({
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [linkedStops, setLinkedStops] = useState<ExpandedLinkedStop[]>([]); // Stops in same station complex
 
+  // "Combine with another stop" search
+  const [extraStopQuery, setExtraStopQuery] = useState('');
+  const [extraStopResults, setExtraStopResults] = useState<ExpandedStop[]>([]);
+  const [showExtraStopDropdown, setShowExtraStopDropdown] = useState(false);
+  const [isSearchingExtraStops, setIsSearchingExtraStops] = useState(false);
+  const extraStopSearchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Stop search mode: 'stop' | 'route' | 'nearby'
   const [searchMode, setSearchMode] = useState<'stop' | 'route' | 'nearby'>('stop');
   const [routeQuery, setRouteQuery] = useState('');
@@ -607,6 +697,13 @@ export default function StopArrivalsSlide({
     (state: { slides: { [x: string]: { selectedStop: any; }; }; }) => state.slides[slideId]?.selectedStop || undefined
   );
   const setSelectedStop = useFixedRouteStore((state: { setSelectedStop: any; }) => state.setSelectedStop);
+
+  const additionalStops: any[] = useFixedRouteStore((state: any) => state.slides[slideId]?.additionalStops ?? EMPTY_STOPS);
+  const setAdditionalStops = useFixedRouteStore((state: any) => state.setAdditionalStops);
+  const showStopNames: boolean = useFixedRouteStore((state: any) => state.slides[slideId]?.showStopNames || false);
+  const setShowStopNames = useFixedRouteStore((state: any) => state.setShowStopNames);
+  const stopLabels: Record<string, string> = useFixedRouteStore((state: any) => state.slides[slideId]?.stopLabels ?? EMPTY_STOP_LABELS);
+  const setStopLabels = useFixedRouteStore((state: any) => state.setStopLabels);
 
   const serviceSelections = useFixedRouteStore(
     (state: { slides: { [x: string]: { serviceSelections: any; }; }; }) => state.slides[slideId]?.serviceSelections ?? EMPTY_SERVICE_SELECTIONS
@@ -764,18 +861,28 @@ export default function StopArrivalsSlide({
       });
   }, [coordinates]);
 
-  const handleInputChange = (value: string) => {
-    setStopName(slideId, value);
+  // Stop search shared by the main stop field and the "combine with another stop" field:
+  // instant local filtering, then a debounced API search once 3+ characters are typed.
+  const runStopSearch = (
+    value: string,
+    target: {
+      timeoutRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
+      setResults: (stops: ExpandedStop[]) => void;
+      setShow: (show: boolean) => void;
+      setSearching: (searching: boolean) => void;
+    }
+  ) => {
+    const { timeoutRef, setResults, setShow, setSearching } = target;
 
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
     }
 
     // If input is empty, show nearby stops immediately
     if (value.trim() === "") {
-      setFilteredStops(nearbyStops);
-      setShowDropdown(nearbyStops.length > 0);
-      setIsSearching(false);
+      setResults(nearbyStops);
+      setShow(nearbyStops.length > 0);
+      setSearching(false);
       return;
     }
 
@@ -783,19 +890,19 @@ export default function StopArrivalsSlide({
     const localFiltered = allStops.filter((stop) =>
       stop.stop_name?.toLowerCase().includes(value.toLowerCase())
     );
-    setFilteredStops(localFiltered);
-    setShowDropdown(localFiltered.length > 0);
+    setResults(localFiltered);
+    setShow(localFiltered.length > 0);
 
     // Only do API search if 3 or more characters are entered
     if (value.trim().length < 3) {
-      setIsSearching(false);
+      setSearching(false);
       return;
     }
 
-    setIsSearching(true);
+    setSearching(true);
 
     const localResultsCount = localFiltered.length;
-    searchTimeoutRef.current = setTimeout(async () => {
+    timeoutRef.current = setTimeout(async () => {
       try {
         const searchResults = await fetchAllStops({
           coordinates,
@@ -816,22 +923,42 @@ export default function StopArrivalsSlide({
 
           resultsWithDistance.sort((a: any, b: any) => a.distance - b.distance);
 
-          setFilteredStops(resultsWithDistance);
-          setShowDropdown(true);
+          setResults(resultsWithDistance);
+          setShow(true);
         } else {
           console.log("No API results found for:", value);
           // only hide dropdown if local also had no results
           if (localResultsCount === 0) {
-            setShowDropdown(false);
+            setShow(false);
           }
         }
-        setIsSearching(false);
+        setSearching(false);
       } catch (error) {
         console.error("Error searching stops:", error);
-        setIsSearching(false);
+        setSearching(false);
         // Keep the local filtered results on error
       }
     }, 300); // 300ms debounce delay
+  };
+
+  const handleInputChange = (value: string) => {
+    setStopName(slideId, value);
+    runStopSearch(value, {
+      timeoutRef: searchTimeoutRef,
+      setResults: setFilteredStops,
+      setShow: setShowDropdown,
+      setSearching: setIsSearching,
+    });
+  };
+
+  const handleExtraStopQueryChange = (value: string) => {
+    setExtraStopQuery(value);
+    runStopSearch(value, {
+      timeoutRef: extraStopSearchTimeoutRef,
+      setResults: setExtraStopResults,
+      setShow: setShowExtraStopDropdown,
+      setSearching: setIsSearchingExtraStops,
+    });
   };
 
   const handleRouteQueryChange = (value: string) => {
@@ -980,6 +1107,9 @@ export default function StopArrivalsSlide({
 
     setServiceSelections(slideId, selections);
     setColumnServiceSelections(slideId, undefined);
+    // Combined stops and their on-screen names belong to the previous main stop
+    setAdditionalStops(slideId, []);
+    setStopLabels(slideId, {});
 
     // Use linkedStops directly from the API response (full stop objects, already deduped by name)
     if (stop.linkedStops && stop.linkedStops.length > 0) {
@@ -989,111 +1119,165 @@ export default function StopArrivalsSlide({
     }
   };
 
-  const handleAddStop = () => {
-    if (selectedStop) {
-      // Perform any additional logic with the selected stop
-    }
+  // Keep the per-column selections in step when stops are combined or removed. A changed
+  // service is re-split by direction for each column (keeping the column's on/off state and
+  // renames); a service that left with its stop is dropped from both.
+  const syncColumnSelections = (changed: ServiceSelection[], droppedServiceIds: Set<string>) => {
+    if (!columnServiceSelections) return;
+    const split = autoSplitToColumns(changed);
+    const next = ([0, 1] as const).map((col) => {
+      const kept = (columnServiceSelections[col] || []).filter((s) => !droppedServiceIds.has(s.serviceId));
+      const updated = kept.map((s) => {
+        const replacement = split[col].find((r) => r.serviceId === s.serviceId);
+        return replacement
+          ? { ...replacement, enabled: s.enabled, headsignAliases: s.headsignAliases ?? replacement.headsignAliases }
+          : s;
+      });
+      for (const replacement of split[col]) {
+        if (!kept.some((s) => s.serviceId === replacement.serviceId)) updated.push(replacement);
+      }
+      return updated;
+    }) as [ServiceSelection[], ServiceSelection[]];
+    setColumnServiceSelections(slideId, next);
   };
 
-  // Add services from a linked stop to the current selections
-  // Merges headsigns from the linked stop into existing services with matching serviceId
-  const handleAddLinkedStop = (linkedStop: ExpandedLinkedStop) => {
-    const updatedSelections = [...serviceSelections];
-    let anyMerged = false;
+  // Combine another stop's arrivals with the main stop on this screen. Services the screen
+  // doesn't have yet (e.g. a bus agency next to a rail station) are added; a service already
+  // on the screen is extended to cover the new stop as well.
+  const handleCombineStop = (rawStop: any) => {
+    if (!selectedStop) return;
+    if ([selectedStop, ...additionalStops].some((s: any) => s.id === rawStop.id)) return;
 
-    for (const linkedService of linkedStop.services || []) {
-      const serviceId = linkedService.id;
-      if (!serviceId) {
-        console.warn('Skipping linked service without id');
+    const stop = { ...rawStop, services: (rawStop.services || []).filter((svc: any) => svc?.id) };
+    if (!stop.services.length) return;
+
+    const nextStops = [...additionalStops, stop];
+    const merged = mergeStopServices([selectedStop, ...nextStops].map((s: any) => hydrateStop(s, allStops)));
+
+    const nextSelections: ServiceSelection[] = [...serviceSelections];
+    const changed: ServiceSelection[] = [];
+
+    for (const svc of stop.services) {
+      const mergedSvc = merged.find((m: any) => m.id === svc.id);
+      if (!mergedSvc) continue;
+      const addedStopIds = serviceStopIds(stop, svc);
+      const index = nextSelections.findIndex((s) => s.serviceId === svc.id);
+      let selection: ServiceSelection;
+
+      if (index === -1) {
+        const directionOptions = computeDirectionOptions(mergedSvc, allStops);
+        selection = {
+          serviceId: svc.id,
+          organizationId: svc.organizationId,
+          agencyName: svc.agencyName,
+          routes: mergedSvc.routes,
+          enabled: true,
+          selectedStopId: defaultStopIdFor(directionOptions) || addedStopIds.join(','),
+          directionOptions,
+          enabledRouteIds: undefined,
+        };
+        nextSelections.push(selection);
+      } else {
+        const existing = nextSelections[index];
+        if (mergedSvc._incomplete) {
+          // Direction options can't be rebuilt without route data, so only widen the query.
+          const ids = new Set([...(existing.selectedStopId || '').split(',').filter(Boolean), ...addedStopIds]);
+          selection = { ...existing, selectedStopId: Array.from(ids).join(',') };
+        } else {
+          // Union routes so the new stop's routes can be toggled and renamed; enable them.
+          const existingRoutes = existing.routes || [];
+          const existingRouteIds = new Set(existingRoutes.map((r) => r.id));
+          const addedRoutes: RouteInfo[] = mergedSvc.routes.filter((r: any) => r.id && !existingRouteIds.has(r.id));
+          const enabledRouteIds = existing.enabledRouteIds
+            ? Array.from(new Set([...existing.enabledRouteIds, ...addedRoutes.map((r) => r.id)]))
+            : undefined;
+          const directionOptions = computeDirectionOptions(mergedSvc, allStops, enabledRouteIds);
+          selection = {
+            ...existing,
+            routes: [...existingRoutes, ...addedRoutes],
+            enabledRouteIds,
+            directionOptions,
+            selectedStopId: defaultStopIdFor(directionOptions) || existing.selectedStopId,
+          };
+        }
+        nextSelections[index] = selection;
+      }
+      changed.push(selection);
+    }
+
+    setAdditionalStops(slideId, nextStops);
+    setServiceSelections(slideId, nextSelections);
+    syncColumnSelections(changed, new Set());
+  };
+
+  const handleRemoveCombinedStop = (stop: any) => {
+    const nextStops = additionalStops.filter((s: any) => s.id !== stop.id);
+    const remaining = mergeStopServices([selectedStop, ...nextStops].filter(Boolean).map((s: any) => hydrateStop(s, allStops)));
+
+    const droppedServiceIds = new Set<string>();
+    const changed: ServiceSelection[] = [];
+    const nextSelections: ServiceSelection[] = [...serviceSelections];
+
+    for (const svc of hydrateStop(stop, allStops).services || []) {
+      const index = nextSelections.findIndex((s) => s.serviceId === svc.id);
+      if (index === -1) continue;
+      const existing = nextSelections[index];
+      const remainingSvc = remaining.find((m: any) => m.id === svc.id);
+
+      // No other stop on the screen has this service: it leaves with the stop.
+      if (!remainingSvc) {
+        droppedServiceIds.add(svc.id);
         continue;
       }
 
-      // Find existing selection with matching serviceId
-      const existingIndex = updatedSelections.findIndex(
-        s => s.serviceId === serviceId
-      );
-
-      if (existingIndex !== -1) {
-        // Merge: add linked stop's headsigns to this service's _stopIdData
-        const existing = updatedSelections[existingIndex];
-
-        // Find the original service in selectedStop to get its _stopIdData
-        const originalService = selectedStop?.services?.find(
-          (f: any) => f.id === serviceId
-        );
-
-        // Build enriched service with merged headsigns
-        const baseStopId = selectedStop?.id || 'unknown';
-        const enrichedService = {
-          ...originalService,
-          _stopIds: originalService?._stopIds ? [...originalService._stopIds] : [baseStopId],
-          _stopIdData: originalService?._stopIdData ? { ...originalService._stopIdData } : {
-            [baseStopId]: {
-              routes: originalService?.routes || [],
-              locationType: selectedStop?.locationType
-            }
-          }
-        };
-
-        // Add the linked stop's headsigns
-        if (!enrichedService._stopIds.includes(linkedStop.id)) {
-          enrichedService._stopIds.push(linkedStop.id);
-        }
-        enrichedService._stopIdData[linkedStop.id] = {
-          routes: linkedService.routes || originalService?.routes || [],
-          locationType: 0
-        };
-
-        // Recompute direction options with merged data
-        const newDirOptions = computeDirectionOptions(enrichedService, allStops, existing.enabledRouteIds);
-        const defaultStopId = newDirOptions.find(o => o.isAllDirections)?.stopId
-          || newDirOptions[0]?.stopId
-          || existing.selectedStopId;
-
-        // Union routes across both stops so linked-only routes (e.g. 100/107 on 02168)
-        // are selectable and renameable; enable the new ones by default.
-        const existingRoutes = existing.routes || [];
-        const existingRouteIds = new Set(existingRoutes.map((r: any) => r.id));
-        const addedRoutes = (linkedService.routes || []).filter((r: any) => r.id && !existingRouteIds.has(r.id));
-        const mergedRoutes = [...existingRoutes, ...addedRoutes];
-        const mergedEnabledRouteIds = existing.enabledRouteIds
-          ? Array.from(new Set([...existing.enabledRouteIds, ...addedRoutes.map((r: any) => r.id)]))
-          : undefined;
-
-        updatedSelections[existingIndex] = {
-          ...existing,
-          routes: mergedRoutes,
-          ...(mergedEnabledRouteIds ? { enabledRouteIds: mergedEnabledRouteIds } : {}),
-          directionOptions: newDirOptions,
-          selectedStopId: defaultStopId
-        };
-        anyMerged = true;
+      let selection: ServiceSelection;
+      if (remainingSvc._incomplete) {
+        const removedStopIds = new Set(serviceStopIds(stop, svc).filter((id) => !remainingSvc._stopIds.includes(id)));
+        const ids = (existing.selectedStopId || '').split(',').filter((id) => id && !removedStopIds.has(id));
+        selection = { ...existing, selectedStopId: ids.join(',') || remainingSvc._stopIds.join(',') };
       } else {
-        // New service - add it
-        const directionOptions = computeDirectionOptions(linkedService, allStops);
-        const defaultStopId = directionOptions.find(o => o.isAllDirections)?.stopId
-          || directionOptions[0]?.stopId
-          || linkedStop.id;
-
-        updatedSelections.push({
-          serviceId: serviceId,
-          organizationId: linkedService.organizationId,
-          agencyName: linkedService.agencyName,
-          routes: linkedService.routes,
-          enabled: true,
-          selectedStopId: defaultStopId,
+        // Only forget routes that were served by the removed stop alone.
+        const remainingRouteIds = new Set(remainingSvc.routes.map((r: any) => r.id));
+        const removedRouteIds = new Set(
+          (svc.routes || []).map((r: any) => r.id).filter((id: string) => !remainingRouteIds.has(id))
+        );
+        const enabledRouteIds = existing.enabledRouteIds?.filter((id) => !removedRouteIds.has(id));
+        const nextEnabledRouteIds = enabledRouteIds?.length ? enabledRouteIds : undefined;
+        const directionOptions = computeDirectionOptions(remainingSvc, allStops, nextEnabledRouteIds);
+        const validHeadsigns = new Set(directionOptions.map((o) => o.headsignFilter).filter(Boolean));
+        const headsignFilters = (existing.selectedHeadsignFilters || []).filter((h) => validHeadsigns.has(h));
+        selection = {
+          ...existing,
+          routes: (existing.routes || []).filter((r) => !removedRouteIds.has(r.id)),
+          enabledRouteIds: nextEnabledRouteIds,
           directionOptions,
-          enabledRouteIds: undefined
-        });
-        anyMerged = true;
+          selectedStopId: defaultStopIdFor(directionOptions) || existing.selectedStopId,
+          selectedHeadsignFilters: headsignFilters.length > 0 ? headsignFilters : undefined,
+        };
       }
+      nextSelections[index] = selection;
+      changed.push(selection);
     }
 
-    if (anyMerged) {
-      setServiceSelections(slideId, updatedSelections);
+    setAdditionalStops(slideId, nextStops);
+    setServiceSelections(slideId, nextSelections.filter((s) => !droppedServiceIds.has(s.serviceId)));
+    syncColumnSelections(changed, droppedServiceIds);
+    if (stop.id in stopLabels) {
+      const { [stop.id]: _removed, ...rest } = stopLabels;
+      setStopLabels(slideId, rest);
     }
 
-    // Remove this stop from linked stops list
+    // Offer it again under "Also at this location" if it came from there.
+    const linked = (selectedStop?.linkedStops || []).find((s: any) => s.id === stop.id);
+    if (linked && !linkedStops.some((s) => s.id === linked.id)) {
+      setLinkedStops([...linkedStops, linked]);
+    }
+  };
+
+  // Add a stop from the same station complex. Goes through the same path as any other
+  // combined stop, so it is listed, removable, and survives a reload.
+  const handleAddLinkedStop = (linkedStop: ExpandedLinkedStop) => {
+    handleCombineStop(linkedStop);
     setLinkedStops(linkedStops.filter(s => s.name !== linkedStop.name));
   };
 
@@ -1354,10 +1538,29 @@ export default function StopArrivalsSlide({
     const deduped = deduplicateStops([freshSelectedStop, ...allStops.filter((s: any) => s.name === freshSelectedStop.name)]);
     const dedupedStop = deduped[0] || freshSelectedStop;
 
+    // Services that also (or only) come from a combined stop are refreshed from the merged
+    // view of all stops, so the combined stop's ids aren't dropped from the query.
+    const freshExtraStops: any[] = freshSlide?.additionalStops || [];
+    const extraServiceIds = new Set(freshExtraStops.flatMap((s: any) => (s.services || []).map((svc: any) => svc.id)));
+    const hydratedExtraStops = freshExtraStops.map((s: any) => hydrateStop(s, allStops));
+    const mergedServices = freshExtraStops.length
+      ? mergeStopServices([dedupedStop, ...hydratedExtraStops])
+      : [];
+    // Store the filled-in stops: the list can show their routes again, and the stop-name
+    // tags match arrivals by these stop ids, which the refresh below may switch to.
+    if (hydratedExtraStops.some((s: any, i: number) => s !== freshExtraStops[i])) {
+      setAdditionalStops(slideId, hydratedExtraStops);
+    }
+
     let changed = false;
     const updated = freshSelections.map((selection: ServiceSelection) => {
-      const svc = dedupedStop.services?.find((f: any) => f.id === selection.serviceId);
+      const fromExtraStop = extraServiceIds.has(selection.serviceId);
+      const svc = fromExtraStop
+        ? mergedServices.find((f: any) => f.id === selection.serviceId)
+        : dedupedStop.services?.find((f: any) => f.id === selection.serviceId);
       if (!svc) return selection;
+      // Without route data for every stop the saved stop ids are the best information we have.
+      if (fromExtraStop && svc._incomplete) return selection;
 
       // Pass enabledRouteIds to filter direction options by active routes
       const newDirOptions = computeDirectionOptions(svc, allStops, selection.enabledRouteIds);
@@ -1395,7 +1598,7 @@ export default function StopArrivalsSlide({
     if (changed) {
       setServiceSelections(slideId, updated);
     }
-  }, [allStops, slideId, setServiceSelections]);
+  }, [allStops, slideId, setServiceSelections, setAdditionalStops]);
 
   useEffect(() => {
     if (columnMode && !columnServiceSelections && serviceSelections && serviceSelections.length > 0) {
@@ -1453,6 +1656,14 @@ export default function StopArrivalsSlide({
     getUniqueRoutes(stop.services).some(r => !selectedRouteIds.has(r.id))
   );
 
+  // Search results for "combine with another stop", minus stops already on the screen
+  const includedStops: any[] = selectedStop ? [selectedStop, ...additionalStops] : additionalStops;
+  const combinableStopResults = showExtraStopDropdown
+    ? deduplicateStops(extraStopResults).filter(
+        (stop) => !includedStops.some((s: any) => s.id === stop.id || s.name === stop.name)
+      )
+    : [];
+
   const scheduleData = [
     {
       destination: "Airport directly to Rte 7 & Donald",
@@ -1480,7 +1691,9 @@ export default function StopArrivalsSlide({
             <p className="text-[#606061] mb-6">
               This table displays a single stop with the various routes that
               pass through this stop. Input the single fixed route stop that you
-              would like for the table to show.{" "}
+              would like for the table to show. You can then combine it with
+              other nearby stops to
+              list their arrivals together.{" "}
             </p>
 
             {/* Fixed Route Stop Input */}
@@ -1639,23 +1852,7 @@ export default function StopArrivalsSlide({
                             onClick={() => handleSelectStop(stop)}
                             className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-black flex items-center gap-1.5"
                           >
-                            {(stop as any).wheelchairBoarding === 1 && (
-                              <span title="Wheelchair accessible" className="text-blue-500 flex-shrink-0">♿</span>
-                            )}
-                            <span>
-                              {stop.name} -{" "}
-                              {stop.services[0]?.agencyName || "No Agency"}
-                              {stop.services.length > 1 && (
-                                <span className="text-gray-400 text-xs ml-1">
-                                  (+{stop.services.length - 1} more)
-                                </span>
-                              )}
-                              {(stop as any).distance !== undefined && (
-                                <span className="text-gray-500 text-sm ml-2">
-                                  ({formatDistance((stop as any).distance)})
-                                </span>
-                              )}
-                            </span>
+                            <StopOptionLabel stop={stop} />
                           </li>
                         ))}
                       </ul>
@@ -2237,6 +2434,149 @@ export default function StopArrivalsSlide({
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Combine with another stop */}
+              {selectedStop && (
+                <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                  <h4 className="text-sm font-medium text-gray-600 mb-1">
+                    Combine with another stop
+                  </h4>
+                  <p className="text-xs text-gray-500 mb-2">
+                    Add a nearby stop to list its
+                    arrivals together with {selectedStop.name}.
+                  </p>
+
+                  {additionalStops.length > 0 && (
+                    <div className="space-y-2 mb-3">
+                      {additionalStops.map((stop: any) => {
+                        const agencies = Array.from(
+                          new Set((stop.services || []).map((svc: any) => svc.agencyName).filter(Boolean))
+                        ).join(', ');
+                        const routes = getUniqueRoutes(stop.services || []);
+                        return (
+                          <div
+                            key={stop.id}
+                            className="flex items-center justify-between bg-white rounded border p-2 min-w-0"
+                          >
+                            <div className="flex-1 min-w-0 overflow-hidden">
+                              <p className="text-sm font-medium text-gray-800 truncate">{stop.name}</p>
+                              {agencies && <p className="text-xs text-[#718096] truncate">{agencies}</p>}
+                              {routes.length > 0 && (
+                                <div className="flex items-center gap-1 mt-1 flex-wrap">
+                                  {routes.slice(0, MAX_DISPLAYED_ROUTES).map((route: ExpandedRoute, routeIdx: number) => (
+                                    <span
+                                      key={route.id ?? routeIdx}
+                                      className="px-1.5 py-0.5 rounded text-xs font-bold flex-shrink-0"
+                                      style={{
+                                        backgroundColor: route.color ? `#${route.color}` : '#6b7280',
+                                        color: route.textColor ? `#${route.textColor}` : '#ffffff'
+                                      }}
+                                    >
+                                      {route.shortName || route.id}
+                                    </span>
+                                  ))}
+                                  {routes.length > MAX_DISPLAYED_ROUTES && (
+                                    <span className="text-xs text-gray-400 flex-shrink-0">
+                                      +{routes.length - MAX_DISPLAYED_ROUTES} more
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="ml-2 text-xs flex-shrink-0"
+                              onClick={() => handleRemoveCombinedStop(stop)}
+                            >
+                              <X className="w-3 h-3 mr-1" />
+                              Remove
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {additionalStops.length > 0 && (
+                    <div className="mb-3">
+                      <label className="flex items-center gap-2 text-sm text-[#4a5568] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={showStopNames}
+                          onChange={(e) => setShowStopNames(slideId, e.target.checked)}
+                          className="w-3.5 h-3.5"
+                        />
+                        Show the stop name on each arrival
+                      </label>
+                      {showStopNames && (
+                        <div className="mt-2 space-y-1.5">
+                          <p className="text-xs text-gray-500">
+                            Name shown on screen for each stop. Leave blank to use the agency&apos;s name.
+                          </p>
+                          {[selectedStop, ...additionalStops].map((stop: any) => (
+                            <div key={stop.id} className="flex items-center gap-2 min-w-0">
+                              <span className="w-2/5 text-xs text-[#718096] truncate" title={stop.name}>
+                                {stop.name}
+                              </span>
+                              <Input
+                                className="flex-1 h-7 text-xs bg-white border-[#cbd5e0]"
+                                value={stopLabels[stop.id] ?? ''}
+                                onChange={(e) => setStopLabels(slideId, { ...stopLabels, [stop.id]: e.target.value })}
+                                placeholder={stop.name}
+                                aria-label={`Name shown on screen for ${stop.name}`}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    <Input
+                      className="bg-white border-[#cbd5e0]"
+                      value={extraStopQuery}
+                      onChange={(e) => handleExtraStopQueryChange(e.target.value)}
+                      onFocus={() => {
+                        if (extraStopQuery.trim() === "" && nearbyStops.length > 0) {
+                          setExtraStopResults(nearbyStops);
+                          setShowExtraStopDropdown(true);
+                        } else if (extraStopResults.length > 0) {
+                          setShowExtraStopDropdown(true);
+                        }
+                      }}
+                      onBlur={() => {
+                        setTimeout(() => setShowExtraStopDropdown(false), 200);
+                      }}
+                      placeholder="Search for a stop to add"
+                    />
+                    {showExtraStopDropdown && combinableStopResults.length > 0 && (
+                      <ul className="absolute z-10 bg-white border rounded mt-1 w-full max-h-48 overflow-y-auto shadow-md">
+                        {isSearchingExtraStops && (
+                          <li key="searching" className="px-4 py-2 text-gray-500 italic text-sm">
+                            Searching stops...
+                          </li>
+                        )}
+                        {combinableStopResults.map((stop, index) => (
+                          <li
+                            key={index}
+                            onClick={() => {
+                              handleCombineStop(stop);
+                              setExtraStopQuery('');
+                              setExtraStopResults([]);
+                              setShowExtraStopDropdown(false);
+                            }}
+                            className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-black flex items-center gap-1.5"
+                          >
+                            <StopOptionLabel stop={stop} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               )}
 

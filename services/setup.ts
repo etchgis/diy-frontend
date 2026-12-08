@@ -379,6 +379,9 @@ async function importData(setup: any) {
         setBgImage,
         setLogoImage,
         setSelectedStop,
+        setAdditionalStops,
+        setShowStopNames,
+        setStopLabels,
         setServiceSelections,
         setTitleTextSize,
         setSubtitleTextSize,
@@ -422,6 +425,10 @@ async function importData(setup: any) {
       const migratedStop = migrateSelectedStop(slide.data.selectedStop);
       const migratedSelections = migrateServiceSelections(slide.data.serviceSelections, migratedStop) || [];
       setSelectedStop(slide.id, migratedStop || undefined);
+      // Always set, so a locally persisted list can't outlive a published config without one.
+      setAdditionalStops(slide.id, Array.isArray(slide.data.additionalStops) ? slide.data.additionalStops : []);
+      setShowStopNames(slide.id, slide.data.showStopNames ?? false);
+      setStopLabels(slide.id, slide.data.stopLabels && typeof slide.data.stopLabels === 'object' ? slide.data.stopLabels : {});
       setServiceSelections(slide.id, migratedSelections);
       setTitleTextSize(slide.id, slide.data.titleTextSize || 5);
       setSubtitleTextSize(slide.id, slide.data.subtitleTextSize ?? slide.data.titleTextSize ?? 5);
@@ -617,7 +624,8 @@ async function importData(setup: any) {
         setTextColor,
         setLogoImage,
         setTitleTextSize,
-        setContentTextSize
+        setContentTextSize,
+        setForecastMode
       } = useWeatherStore.getState();
 
       setTitle(slide.id, slide.data.title || '');
@@ -629,6 +637,7 @@ async function importData(setup: any) {
       setLogoImage(slide.id, slide.data.logoImage || '');
       setTitleTextSize(slide.id, slide.data.titleTextSize || 5);
       setContentTextSize(slide.id, slide.data.contentTextSize || 5);
+      setForecastMode(slide.id, slide.data.forecastMode === 'hourly' ? 'hourly' : 'daily');
     }
 
     if (slide.type === 'citibike') {

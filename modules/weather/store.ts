@@ -19,10 +19,23 @@ interface WeatherDaily {
   code: number;
 }
 
+interface WeatherHourly {
+  time: string;
+  hourLabel: string;
+  temp: number;
+  condition: string;
+  code: number;
+  rainChance: number | null;
+  precipType?: 'rain' | 'snow';
+}
+
 interface WeatherData {
   current: WeatherCurrent;
   daily: WeatherDaily[];
+  hourly?: WeatherHourly[];
 }
+
+export type WeatherForecastMode = 'daily' | 'hourly';
 
 interface WeatherSlideData {
   title: string;
@@ -37,6 +50,7 @@ interface WeatherSlideData {
   dataError: boolean;
   titleTextSize?: number;
   contentTextSize?: number;
+  forecastMode?: WeatherForecastMode;
 }
 
 interface WeatherStore {
@@ -53,6 +67,7 @@ interface WeatherStore {
   setDataError: (slideId: string, error: boolean) => void;
   setTitleTextSize: (slideId: string, size: number) => void;
   setContentTextSize: (slideId: string, size: number) => void;
+  setForecastMode: (slideId: string, mode: WeatherForecastMode) => void;
 }
 
 export const useWeatherStore = create<WeatherStore>()(
@@ -153,6 +168,14 @@ export const useWeatherStore = create<WeatherStore>()(
           slides: {
             ...state.slides,
             [slideId]: { ...(state.slides[slideId] || {}), contentTextSize: size },
+          },
+        })),
+
+      setForecastMode: (slideId, mode) =>
+        set((state) => ({
+          slides: {
+            ...state.slides,
+            [slideId]: { ...(state.slides[slideId] || {}), forecastMode: mode },
           },
         })),
     }),
