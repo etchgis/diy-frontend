@@ -1,4 +1,5 @@
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
+import { useAvailableImage } from "@/lib/uploadedImages";
 import { useCitibikeStore, KNOWN_PROVIDERS, type GbfsProvider, type RentalStation } from "./store";
 import { useGeneralStore } from "@/stores/general";
 import { fetchCitibikeData } from "@/services/data-gathering/fetchCitibikeData";
@@ -48,7 +49,7 @@ export default function CitibikePreview({
   const title = useCitibikeStore((state) => state.slides[slideId]?.title || "");
   const setTitle = useCitibikeStore((state) => state.setTitle);
   const backgroundColor = useCitibikeStore((state) => state.slides[slideId]?.backgroundColor || "#192F51");
-  const bgImage = useCitibikeStore((state) => state.slides[slideId]?.bgImage || "");
+  const bgImage = useAvailableImage(useCitibikeStore((state) => state.slides[slideId]?.bgImage || ""));
   const titleColor = useCitibikeStore((state) => state.slides[slideId]?.titleColor || "#ffffff");
   const textColor = useCitibikeStore((state) => state.slides[slideId]?.textColor || "#ffffff");
   const logoImage = useCitibikeStore((state) => state.slides[slideId]?.logoImage || "");
@@ -509,7 +510,7 @@ export default function CitibikePreview({
             ) : (
               <div
                 className="w-full bg-transparent font-light rich-text-content"
-                style={{ color: titleColor, fontSize: `${6 * titleSizeMultiplier}cqmin`, lineHeight: "1.2" }}
+                style={{ color: titleColor, fontSize: `calc(${6 * titleSizeMultiplier}*var(--cqmin))`, lineHeight: "1.2" }}
                 dangerouslySetInnerHTML={{ __html: title || "" }}
               />
             )}
@@ -531,7 +532,7 @@ export default function CitibikePreview({
             <div className="w-full h-full flex items-center justify-center">
               <p style={{
                 color: textColor, opacity: 0.7,
-                fontSize: isEditor ? `${16 * contentSizeMultiplier}px` : `${3 * contentSizeMultiplier}cqmin`,
+                fontSize: isEditor ? `${16 * contentSizeMultiplier}px` : `calc(${3 * contentSizeMultiplier}*var(--cqmin))`,
               }}>
                 Unable to load data for one or more providers.
               </p>
@@ -547,7 +548,7 @@ export default function CitibikePreview({
               className="p-3 text-center"
               style={{
                 opacity: 0.7,
-                fontSize: isEditor ? `${12.8 * contentSizeMultiplier}px` : `${1.8 * contentSizeMultiplier}cqmin`,
+                fontSize: isEditor ? `${12.8 * contentSizeMultiplier}px` : `calc(${1.8 * contentSizeMultiplier}*var(--cqmin))`,
               }}
             >
               {!coordinates ? "No location set" : !dataLoaded ? "Loading..." : "No vehicles found nearby. Try increasing the search radius."}
@@ -581,8 +582,8 @@ function MergedStationList({
   isEditor: boolean;
   contentSizeMultiplier: number;
 }) {
-  const nameSize = isEditor ? `${13 * contentSizeMultiplier}px` : `${1.9 * contentSizeMultiplier}cqmin`;
-  const smallSize = isEditor ? `${11 * contentSizeMultiplier}px` : `${1.6 * contentSizeMultiplier}cqmin`;
+  const nameSize = isEditor ? `${13 * contentSizeMultiplier}px` : `calc(${1.9 * contentSizeMultiplier}*var(--cqmin))`;
+  const smallSize = isEditor ? `${11 * contentSizeMultiplier}px` : `calc(${1.6 * contentSizeMultiplier}*var(--cqmin))`;
 
   const merged: TaggedStation[] = [];
   for (const provider of selectedProviders) {

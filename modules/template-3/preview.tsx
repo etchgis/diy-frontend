@@ -1,5 +1,5 @@
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
-import { deleteImage } from "@/services/deleteImage";
+import { useAvailableImage } from "@/lib/uploadedImages";
 import { uploadImage } from "@/services/uploadImage";
 import { useGeneralStore } from "@/stores/general";
 import { useTemplate3Store } from "./store";
@@ -33,9 +33,9 @@ export default function Template3Preview({
   );
   const setImage = useTemplate3Store((state) => state.setImage);
 
-  const bgImage = useTemplate3Store(
+  const bgImage = useAvailableImage(useTemplate3Store(
     (state) => state.slides[slideId]?.bgImage || ""
-  );
+  ));
   const backgroundColor = useTemplate3Store(
     (state) => state.slides[slideId]?.backgroundColor || "#305fff"
   );
@@ -89,13 +89,6 @@ export default function Template3Preview({
     setIsUploading(true);
     uploadImage(shortcode, file)
       .then((data) => {
-        if (image) {
-          deleteImage(image)
-            .then(() => {})
-            .catch((err) => {
-              console.error("Failed to delete previous image:", err);
-            });
-        }
         setImage(slideId, data.url);
       })
       .catch((err) => {
@@ -119,13 +112,6 @@ export default function Template3Preview({
     setIsUploading(true);
     uploadImage(shortcode, file)
       .then((data) => {
-        if (image) {
-          deleteImage(image)
-            .then(() => {})
-            .catch((err) => {
-              console.error("Failed to delete previous image:", err);
-            });
-        }
         setImage(slideId, data.url);
       })
       .catch((err) => {
@@ -177,7 +163,7 @@ export default function Template3Preview({
                   className="w-full bg-transparent font-light rich-text-content"
                   style={{
                     color: titleColor,
-                    fontSize: `${8 * titleSizeMultiplier}cqmin`,
+                    fontSize: `calc(${8 * titleSizeMultiplier}*var(--cqmin))`,
                     lineHeight: "1.2"
                   }}
                   dangerouslySetInnerHTML={{ __html: title || "" }}
