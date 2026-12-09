@@ -1,5 +1,6 @@
+// Walking speed is 1.25 meters per second in both queries.
 export const PLAN_TRANSIT_QUERY = `query PlanTransit($origin: PlanCoordinateInput!, $destination: PlanCoordinateInput!, $dateTime: OffsetDateTime!, $first: Int!, $searchWindow: Duration, $transit: [PlanTransitModePreferenceInput!]) {
-  planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: $first, searchWindow: $searchWindow, modes: {directOnly: false, transit: {transit: $transit}}) {
+  planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: $first, searchWindow: $searchWindow, modes: {directOnly: false, transit: {transit: $transit}}, preferences: {street: {walk: {speed: 1.25}}}) {
     edges { node { start end duration numberOfTransfers walkDistance
       legs { mode duration distance transitLeg
         start { scheduledTime } end { scheduledTime }
@@ -11,7 +12,7 @@ export const PLAN_TRANSIT_QUERY = `query PlanTransit($origin: PlanCoordinateInpu
       } } } } }`;
 
 export const PLAN_WALK_QUERY = `query PlanWalk($origin: PlanCoordinateInput!, $destination: PlanCoordinateInput!, $dateTime: OffsetDateTime!, $searchWindow: Duration) {
-  planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: 1, searchWindow: $searchWindow, modes: {directOnly: true, direct: [WALK]}) {
+  planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: 1, searchWindow: $searchWindow, modes: {directOnly: true, direct: [WALK]}, preferences: {street: {walk: {speed: 1.25}}}) {
     edges { node { start end duration numberOfTransfers walkDistance
       legs { mode duration distance transitLeg
         start { scheduledTime } end { scheduledTime }

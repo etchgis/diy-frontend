@@ -341,3 +341,8 @@ test("fetchOtpWalkItinerary returns first itinerary and returns null on failure"
   );
   assert.equal(fallback, null);
 });
+
+test('both queries ask for a 1.25 meters per second walking speed', () => {
+  assert.match(PLAN_TRANSIT_QUERY, /walk: \{speed: 1\.25\}/);
+  assert.match(PLAN_WALK_QUERY, /walk: \{speed: 1\.25\}/);
+});
