@@ -9,6 +9,9 @@ import {
   convertEdges,
   fetchOtpItineraries,
   fetchOtpWalkItinerary,
+  wantsTransit,
+  hasTransitLeg,
+  limitWalking,
 } from "./otpGraphql.ts";
 
 const busFixture = JSON.parse(
@@ -265,8 +268,9 @@ test("fetchOtpItineraries posts GraphQL request and returns converted itinerarie
   assert.equal(body.variables.searchWindow, "PT6H");
   assert.deepEqual(body.variables.transit, [{ mode: "BUS" }]);
 
-  assert.equal(result.length, 2);
-  assert.equal(result[1].legs[1].routeShortName, "13");
+  // The fixture holds one walk-only itinerary and one bus itinerary; only the bus one is kept.
+  assert.equal(result.length, 1);
+  assert.equal(result[0].legs[1].routeShortName, "13");
 });
 
 test("fetchOtpItineraries throws on non-OK HTTP response", async () => {
@@ -345,4 +349,26 @@ test("fetchOtpWalkItinerary returns first itinerary and returns null on failure"
 test('both queries ask for a 1.25 meters per second walking speed', () => {
   assert.match(PLAN_TRANSIT_QUERY, /walk: \{speed: 1\.25\}/);
   assert.match(PLAN_WALK_QUERY, /walk: \{speed: 1\.25\}/);
+});
+
+test('wantsTransit is false only when the allowed modes name no transit mode', () => {
+  assert.equal(wantsTransit(undefined), true);
+  assert.equal(wantsTransit([]), true);
+  assert.equal(wantsTransit(['WALK']), false);
+  assert.equal(wantsTransit(['WALK', 'bus']), true);
+  assert.equal(wantsTransit(['UNKNOWN']), false);
+});
+
+test('hasTransitLeg is true only for itineraries with a transit leg', () => {
+  assert.equal(hasTransitLeg({ legs: [{ transitLeg: false }] }), false);
+  assert.equal(hasTransitLeg({ legs: [{ transitLeg: false }, { transitLeg: true }] }), true);
+  assert.equal(hasTransitLeg({}), false);
+});
+
+test('limitWalking drops itineraries that walk farther than the limit', () => {
+  const list = [{ walkDistance: 300 }, { walkDistance: 900 }];
+  assert.equal(limitWalking(list, undefined).length, 2);
+  assert.equal(limitWalking(list, 400).length, 1);
+  assert.equal(limitWalking(list, 1000).length, 2);
+  assert.equal(limitWalking([], 400).length, 0);
 });

@@ -306,8 +306,8 @@ async function testSkidsTransitRouting() {
 // ── 10. OTP Transit Routing (Fallback) ─────────────────────────────────
 async function testOTPTransitRouting() {
   const query = `query PlanCheck($origin: PlanCoordinateInput!, $destination: PlanCoordinateInput!, $dateTime: OffsetDateTime!) {
-    planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: 1, modes: {directOnly: true, direct: [WALK]}) {
-      edges { node { duration } }
+    planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: 3, searchWindow: "PT3H", modes: {directOnly: false, transit: {transit: [{mode: SUBWAY}, {mode: BUS}, {mode: RAIL}]}}) {
+      edges { node { duration legs { mode transitLeg } } }
     }
   }`;
   const variables = {
@@ -322,10 +322,13 @@ async function testOTPTransitRouting() {
   });
   if (data.errors?.length) throw new Error(data.errors[0].message);
   const edges = data.data?.planConnection?.edges;
-  if (!Array.isArray(edges) || edges.length === 0) {
-    throw new Error("No itineraries returned");
+  const withTransit = Array.isArray(edges)
+    ? edges.filter((e: any) => e?.node?.legs?.some((l: any) => l.transitLeg))
+    : [];
+  if (withTransit.length === 0) {
+    throw new Error("No transit itineraries returned");
   }
-  return `${edges.length} itineraries found`;
+  return `${withTransit.length} transit itineraries found`;
 }
 
 // ── Run all tests ──────────────────────────────────────────────────────

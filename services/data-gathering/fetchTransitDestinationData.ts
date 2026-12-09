@@ -1,5 +1,10 @@
 import { formatTripData } from "@/utils/formatTripData";
-import { fetchOtpItineraries, fetchOtpWalkItinerary } from "./otpGraphql";
+import {
+  fetchOtpItineraries,
+  fetchOtpWalkItinerary,
+  limitWalking,
+  wantsTransit,
+} from "./otpGraphql";
 
 const rawOtpGraphqlUrl = process.env.NEXT_PUBLIC_OTP_GRAPHQL_URL;
 if (!rawOtpGraphqlUrl) {
@@ -25,20 +30,23 @@ export async function fetchTransitData(
     when: now,
   };
 
-  const itineraries = await fetchOtpItineraries(OTP_GRAPHQL_URL, requestOptions);
+  const itineraries = wantsTransit(allowedModes)
+    ? limitWalking(await fetchOtpItineraries(OTP_GRAPHQL_URL, requestOptions), maxWalkDistance)
+    : [];
   const allData: any[] = [...itineraries];
 
-  // Fetch a walk-only itinerary and include it when it takes under 20 minutes.
+  // Fetch a walk-only itinerary and include it when it takes under 20 minutes and
+  // stays within the walking limit.
   const walkAllowed = !allowedModes || allowedModes.includes("WALK");
-  let walkItinerary = null;
   if (walkAllowed) {
-    walkItinerary = await fetchOtpWalkItinerary(OTP_GRAPHQL_URL, requestOptions);
-    if (walkItinerary && walkItinerary.duration < 1200) {
-      allData.push(walkItinerary);
+    const walkItinerary = await fetchOtpWalkItinerary(OTP_GRAPHQL_URL, requestOptions);
+    const [withinLimit] = limitWalking(walkItinerary ? [walkItinerary] : [], maxWalkDistance);
+    if (withinLimit && withinLimit.duration < 1200) {
+      allData.push(withinLimit);
     }
   }
 
-  if (itineraries.length === 0 && !walkItinerary) {
+  if (allData.length === 0) {
     throw new Error("There is currently no good trip for this destination.");
   }
 

@@ -89,6 +89,30 @@ export function parseLatLon(place: string): { latitude: number; longitude: numbe
   return { latitude, longitude };
 }
 
+// True when the allowed modes leave room for any transit mode (no list, or at least one non-walk mode).
+export function wantsTransit(allowedModes?: string[]): boolean {
+  if (!Array.isArray(allowedModes) || allowedModes.length === 0) {
+    return true;
+  }
+  return allowedModes.some(
+    (rawMode) =>
+      typeof rawMode === "string" && ALLOWED_TRANSIT_MODES.has(rawMode.trim().toUpperCase())
+  );
+}
+
+// True when at least one leg of the itinerary is on a transit vehicle.
+export function hasTransitLeg(itinerary: any): boolean {
+  return Array.isArray(itinerary?.legs) && itinerary.legs.some((leg: any) => leg?.transitLeg === true);
+}
+
+// Drop itineraries that walk farther than maxWalkDistance meters. No limit keeps everything.
+export function limitWalking(itineraries: any[], maxWalkDistance?: number): any[] {
+  if (maxWalkDistance == null || !Number.isFinite(maxWalkDistance)) {
+    return itineraries;
+  }
+  return itineraries.filter((it) => Number(it?.walkDistance ?? 0) <= maxWalkDistance);
+}
+
 // Build the OTP2 transit mode preference list from optional allowed mode names.
 export function transitModesFor(allowedModes?: string[]): Array<{ mode: string }> {
   if (!Array.isArray(allowedModes) || allowedModes.length === 0) {
@@ -252,7 +276,7 @@ export async function fetchOtpItineraries(
   fetchImpl: FetchLike = fetch
 ): Promise<any[]> {
   const { fromPlace, toPlace, allowedModes, maxWalkDistance, when } = options;
-  // OTP2 limits walking through its own settings.
+  // The walking limit is applied by the caller with limitWalking.
   void maxWalkDistance;
 
   const variables = {
@@ -282,7 +306,8 @@ export async function fetchOtpItineraries(
     throw new Error(`OTP GraphQL error: ${firstMessage}`);
   }
 
-  return convertEdges(payload?.data?.planConnection);
+  // OTP2 also returns a walk-only itinerary among the results; the walk-only query handles walking.
+  return convertEdges(payload?.data?.planConnection).filter(hasTransitLeg);
 }
 
 // Fetch a single walk-only itinerary from OTP2, returning null on any failure.
@@ -293,7 +318,7 @@ export async function fetchOtpWalkItinerary(
 ): Promise<any | null> {
   try {
     const { fromPlace, toPlace, maxWalkDistance, when } = options;
-    // OTP2 limits walking through its own settings.
+    // The walking limit is applied by the caller with limitWalking.
     void maxWalkDistance;
 
     const variables = {
