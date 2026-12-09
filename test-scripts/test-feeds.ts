@@ -20,8 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKIDS_URL = "https://api.etch.app/skids";
 const SKIDS_STAGE_URL = "https://api-stage.etch.app/skids";
 const NYSDOT_STOPS_URL = "https://api.etch.app/nysdot-stops";
-const OTP_URL =
-  "https://511ny.etch.app/opentripplanner/otp/routers/default/plan";
+const OTP_URL = "https://511ny.etch.app/otp2/otp/gtfs/v1";
 
 // ── Mock data (NYC area) ───────────────────────────────────────────────
 const ORIGIN = { lat: 40.7128, lng: -74.006 };
@@ -306,29 +305,27 @@ async function testSkidsTransitRouting() {
 
 // ── 10. OTP Transit Routing (Fallback) ─────────────────────────────────
 async function testOTPTransitRouting() {
-  const now = new Date();
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  const ampm = hours >= 12 ? "pm" : "am";
-  const h12 = hours % 12 || 12;
-  const timeStr = `${h12}:${String(minutes).padStart(2, "0")}${ampm}`;
-  const dateStr = `${now.getMonth() + 1}-${now.getDate()}-${now.getFullYear()}`;
-
-  const fromPlace = `${ORIGIN.lat},${ORIGIN.lng}`;
-  const toPlace = `${TIMES_SQUARE.lat},${TIMES_SQUARE.lng}`;
-
-  const url =
-    `${OTP_URL}?fromPlace=${fromPlace}&toPlace=${toPlace}` +
-    `&time=${timeStr}&date=${dateStr}` +
-    `&arriveBy=false&showIntermediateStops=false` +
-    `&wheelchair=false&locale=en&walkSpeed=1.25` +
-    `&mode=TRANSIT,WALK,SUBWAY`;
-
-  const data = await fetchJSON(url);
-  if (!data.plan?.itineraries || data.plan.itineraries.length === 0) {
+  const query = `query PlanCheck($origin: PlanCoordinateInput!, $destination: PlanCoordinateInput!, $dateTime: OffsetDateTime!) {
+    planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: 1, modes: {directOnly: true, direct: [WALK]}) {
+      edges { node { duration } }
+    }
+  }`;
+  const variables = {
+    origin: { latitude: ORIGIN.lat, longitude: ORIGIN.lng },
+    destination: { latitude: TIMES_SQUARE.lat, longitude: TIMES_SQUARE.lng },
+    dateTime: new Date().toISOString(),
+  };
+  const data = await fetchJSON(OTP_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (data.errors?.length) throw new Error(data.errors[0].message);
+  const edges = data.data?.planConnection?.edges;
+  if (!Array.isArray(edges) || edges.length === 0) {
     throw new Error("No itineraries returned");
   }
-  return `${data.plan.itineraries.length} itineraries found`;
+  return `${edges.length} itineraries found`;
 }
 
 // ── Run all tests ──────────────────────────────────────────────────────

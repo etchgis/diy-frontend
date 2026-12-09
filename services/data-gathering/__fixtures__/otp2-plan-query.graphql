@@ -1,0 +1,11 @@
+query PlanTransit($origin: PlanCoordinateInput!, $destination: PlanCoordinateInput!, $dateTime: OffsetDateTime!, $first: Int!, $searchWindow: Duration, $transit: [PlanTransitModePreferenceInput!]) {
+  planConnection(origin: {location: {coordinate: $origin}}, destination: {location: {coordinate: $destination}}, dateTime: {earliestDeparture: $dateTime}, first: $first, searchWindow: $searchWindow, modes: {directOnly: false, transit: {transit: $transit}}) {
+    edges { node { start end duration numberOfTransfers walkDistance
+      legs { mode duration distance transitLeg
+        start { scheduledTime } end { scheduledTime }
+        from { name lat lon } to { name lat lon }
+        legGeometry { points }
+        headsign
+        route { shortName longName color textColor agency { gtfsId name } }
+        trip { tripShortName }
+      } } } } }

@@ -1,0 +1,259 @@
+{
+ "data": {
+  "planConnection": {
+   "edges": [
+    {
+     "node": {
+      "start": "2026-12-09T10:13:08-05:00",
+      "end": "2026-12-09T11:28:49-05:00",
+      "duration": 4541,
+      "numberOfTransfers": 0,
+      "walkDistance": 1354.9,
+      "legs": [
+       {
+        "mode": "WALK",
+        "duration": 412.0,
+        "distance": 498.06,
+        "transitLeg": false,
+        "start": {
+         "scheduledTime": "2026-12-09T10:13:08-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T10:20:00-05:00"
+        },
+        "from": {
+         "name": "Origin",
+         "lat": 40.7684,
+         "lon": -73.5251
+        },
+        "to": {
+         "name": "Hicksville",
+         "lat": 40.7671749,
+         "lon": -73.5285332
+        },
+        "legGeometry": {
+         "points": "qqywFvjw_MHKDE@CFJDFR~ABH@H^IDAp@QpAOkA`@KBBPbArGJt@DPE?BJ@F@JDRA?A?N`AT|AQFE@?A"
+        },
+        "headsign": null,
+        "route": null,
+        "trip": null
+       },
+       {
+        "mode": "RAIL",
+        "duration": 3240.0,
+        "distance": 45529.29,
+        "transitLeg": true,
+        "start": {
+         "scheduledTime": "2026-12-09T10:23:00-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T11:17:00-05:00"
+        },
+        "from": {
+         "name": "Hicksville",
+         "lat": 40.7671749,
+         "lon": -73.5285332
+        },
+        "to": {
+         "name": "Stony Brook",
+         "lat": 40.9203225,
+         "lon": -73.1285494
+        },
+        "legGeometry": {
+         "points": "gkywFl|w_MOgA[kC[kC]iC_@iCc@iCm@aC}@wBiAiBoAaBuAyAyAqA_BeAcBy@gBo@iBc@kB[kBUkBSmBUkBSkBSmBSkBSmBSkBSkBSmBSkBUkBSmBUkBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBSkBUmBSkBUkBSmBUkBSkBSmBUkBSkBUmBSkBSkBUkBSmBUkBSmBUkBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBUkBSmBSkBUkBSkBUmBUkBUkB]iBc@gBm@eBs@cB}@aBaA_BaA_BcAaBcA_BcAaBcA_BcAaBcA_BcAaBcA_BcAaBcA_BcA_BcAaBcA_BcAaBcA}AiAwAuAoAcBeAmBcAqBcAqBaAqBcAqB}@wBs@}Bi@eC_@iCYkCQmCQoCQmCQmCOoCQmCQmCQmCQoCOmCQoCQmCOmCQoCQmCQmCQoCOmCQmCQoCOmCQmCQoCQmCQmCOoCQmCQmCOoCQmCQmCQoCQmCOmCQoCMmCMoCKoCIoCIoCIoCIoCIoCIoCIoCEoC?oCBoCBqCEoCKoCQmCSmCSmCSmC]iCm@cCw@{B}@wB_AuB_AsBgAmBmAcBwAwA{AmA_BgA}AgA_BgA}AgA_BgA}AgA_BiA}AgA}AkAuAwAkAgB_AuBs@}Be@gCUmCEoCFoCPmCTmC^iCj@cCt@}Bt@}Bv@{Bt@}Bv@{Br@_Cf@eCZkCJoC?oCKoC[iCi@eCu@}BcAoBkAiBkAgBmAeBkAgBkAgBmAeBkAgBmAgBkAeBkAgBmAgBkAeBkAgBmAgBkAgBkAeBmAgBkAgBmAeBkAgBkAgBkAgBmAgBkAeBkAgBmAgBkAgBkAeBkAgBmAgBkAgBmAgBkAeBkAgBmAgBkAeBkAgBkAgBeAoBy@yBo@aCk@eCk@cCAI??g@yBk@eCk@cCk@cCk@cCk@cCm@cCk@eCk@cCk@cCk@cCk@eCk@cCi@cCk@cCk@eCk@cCk@cCk@eCk@cCk@cCk@eCk@cCi@cCk@eCk@cCk@cCk@cCm@cCi@eCk@cCm@cCk@cCk@eCk@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cC]uA??Om@k@cCm@cCk@eCk@aCm@cCm@cCk@cCk@cCi@eCa@iCWmCQmCSmCQmCSmCQoCSmCQmCSmCQmC[kCi@eC{@yBgAiBsA}AuA{AoAaBkAiBiAiBiAiBiAiBiAkBiAiBiAiBiAkBkAiBiAiBiAiBgAkBcAqB}@wBw@{Bo@aCi@eCc@gCYkCSmCMoCEoCEoCEqCEoCGoCCkB??Ac@EqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCGoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCGoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCGqCEoCCoCGoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCCoB??A_@EoCEoCEqCAoCFoCPmC^iCj@eCt@}B|@uB~@sB`AsB`AsB`AsB~@sB`AsB`AsB`AsB~@sB`AsB`AsB`AsB`AsB`AsB`AsB`AsB~@sB`AsB`AsB`AsB`AsB`AsB~@sB`AqB`AsB`AsB`AsBfAmBnAaBvAuA|AkA`B}@bBy@dB{@bBy@bBy@bBy@dBy@bBy@`B_AzAoApA_BfAkB|@wBz@wBz@yBz@yBz@wBz@yB~@sBhAiBrA}AtAyAtAyAtAyAtAwAtAyAtAyArA}AhAiBx@yBh@eCb@gC`@iCb@gCd@gCl@cCx@yB~@uB|@uB~@wB|@uB|@uB~@uB~@uB|@wBt@{Bh@eCZkCJoCDoCDoC?oCMoCYkCc@gCc@iCe@gCc@gCe@gCc@gCOu@??UqAc@gCe@gCc@gCe@gCe@gCk@cCw@{BaAsBeAoBeAmBgAmBeAmBgAmBeAmBgAoBeAmBgAkBgAmBkAgBkAgBmAgBkAgBkAeBmAgBkAgBmAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBmAgBkAgBkAgBkAgBmAeBkAgBkAgBmAgBkAgB{@oA??OUmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAgBkAeBkAgBmAgBkAgBkAgBmAeBkAgBkAgBmAgBkAgBkAeBoAcBuAwA_BgAeBu@gBo@gBo@eBo@gBm@gBo@gBo@gBo@eBo@gBo@gBo@gBo@gBo@eBo@gBo@gBo@gBo@eBu@_BcA{AoAuAyAsA{AsA}AsA{AwAuA_BeAgBm@kBUmBBkBXiB`@iB`@iBb@kB^kBRmBAkB[eBs@}AiAqA_BeAmBcAqBcAqBcAqBaAqBcAqBeAoBmAeBuAyAyAsAyAqAyAsA{AkA_BgA_BcAaBaAa@W"
+        },
+        "headsign": "Port Jefferson",
+        "route": {
+         "shortName": null,
+         "longName": "Port Jefferson Branch",
+         "color": "006EC7",
+         "textColor": "FFFFFF",
+         "agency": {
+          "gtfsId": "38:LI",
+          "name": "Long Island Rail Road"
+         }
+        },
+        "trip": {
+         "tripShortName": "614"
+        }
+       },
+       {
+        "mode": "WALK",
+        "duration": 709.0,
+        "distance": 856.84,
+        "transitLeg": false,
+        "start": {
+         "scheduledTime": "2026-12-09T11:17:00-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T11:28:49-05:00"
+        },
+        "from": {
+         "name": "Stony Brook",
+         "lat": 40.9203225,
+         "lon": -73.1285494
+        },
+        "to": {
+         "name": "Destination",
+         "lat": 40.916,
+         "lon": -73.123
+        },
+        "legGeometry": {
+         "points": "_gwxFl|i}L@@DKQMACA?AACAAADMDSRNHQ@ABADC@EHCFEd@UXQJGFIb@e@b@_@TUr@q@JKNSTMZE`@CNAD@PQJsANSAOFy@Di@Do@^gGHw@fBTj@FZD@MLuBNBD@zALH@ZCBa@De@"
+        },
+        "headsign": null,
+        "route": null,
+        "trip": null
+       }
+      ]
+     }
+    },
+    {
+     "node": {
+      "start": "2026-12-09T11:49:08-05:00",
+      "end": "2026-12-09T13:18:49-05:00",
+      "duration": 5381,
+      "numberOfTransfers": 1,
+      "walkDistance": 1354.9,
+      "legs": [
+       {
+        "mode": "WALK",
+        "duration": 412.0,
+        "distance": 498.06,
+        "transitLeg": false,
+        "start": {
+         "scheduledTime": "2026-12-09T11:49:08-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T11:56:00-05:00"
+        },
+        "from": {
+         "name": "Origin",
+         "lat": 40.7684,
+         "lon": -73.5251
+        },
+        "to": {
+         "name": "Hicksville",
+         "lat": 40.7671749,
+         "lon": -73.5285332
+        },
+        "legGeometry": {
+         "points": "qqywFvjw_MHKDE@CFJDFR~ABH@H^IDAp@QpAOkA`@KBBPbArGJt@DPE?BJ@F@JDRA?A?N`AT|AQFE@?A"
+        },
+        "headsign": null,
+        "route": null,
+        "trip": null
+       },
+       {
+        "mode": "RAIL",
+        "duration": 1140.0,
+        "distance": 16108.92,
+        "transitLeg": true,
+        "start": {
+         "scheduledTime": "2026-12-09T11:59:00-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T12:18:00-05:00"
+        },
+        "from": {
+         "name": "Hicksville",
+         "lat": 40.7671749,
+         "lon": -73.5285332
+        },
+        "to": {
+         "name": "Huntington",
+         "lat": 40.8530097,
+         "lon": -73.4095258
+        },
+        "legGeometry": {
+         "points": "ijywFp`x_MOaA]iC[kC[kC]iC_@iCc@iCm@aC}@wBiAiBoAaBuAyAyAqA_BeAcBy@gBo@iBc@kB[kBUkBSmBUkBSkBSmBSkBSmBSkBSkBSmBSkBUkBSmBUkBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBSkBUmBSkBUkBSmBUkBSkBSmBUkBSkBUmBSkBSkBUkBSmBUkBSmBUkBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBUkBSmBSkBUkBSmBUkBSkBUmBSkBUkBSmBSkBUkBSkBUmBUkBUkB]iBc@gBm@eBs@cB}@aBaA_BaA_BcAaBcA_BcAaBcA_BcAaBcA_BcAaBcA_BcAaBcA_BcA_BcAaBcA_BcAaBcA}AiAwAuAoAcBeAmBcAqBcAqBaAqBcAqB}@wBg@aB??K[i@eC_@iCYkCQmCQoCQmCQmCOoCQmCQmCQmCQoCOmCQoCQmCOmCQoCQmCQmCQoCOmCQmCQoCOmCQmCQoCQmCQmCOoCQmCQmCOoCQmCQmCQoCQmCOmCQoCMmCMoCKoCIoCIoCIoCIoCIoCIoCIoCEoC?oCBoCBqCEoCKoCQmCSmCSmCSmC]iCm@cCw@{B}@wB_AuB_AsBgAmBmAcBwAwA{AmA_BgA}AgA_BgA}AgA_BgA}AgAEE??yAcA}AgA}AkAuAwAkAgB_AuBs@}Be@gCUmCEoCFoCPmCTmC^iCj@cCt@}Bt@}Bv@{Bt@}Bv@{Br@_Cf@eCZkCJoC?oCKoC[iCi@eCu@}BcAoBkAiBkAgBmAeBkAgBkAgBmAeBkAgBmAgBkAeBkAgBmAgBkAeBkAgBmAgBkAgBkAeBmAgBkAgBmAeBkAgBkAgBkAgBmAgBkAeBkAgBmAgBkAgBkAeBkAgBmAgBkAgBmAgBkAeBkAgBmAgBkAeBkAgBkAgBeAoBy@yBo@aCk@eC"
+        },
+        "headsign": "Huntington",
+        "route": {
+         "shortName": null,
+         "longName": "Port Jefferson Branch",
+         "color": "006EC7",
+         "textColor": "FFFFFF",
+         "agency": {
+          "gtfsId": "38:LI",
+          "name": "Long Island Rail Road"
+         }
+        },
+        "trip": {
+         "tripShortName": "1524"
+        }
+       },
+       {
+        "mode": "RAIL",
+        "duration": 2220.0,
+        "distance": 29413.5,
+        "transitLeg": true,
+        "start": {
+         "scheduledTime": "2026-12-09T12:30:00-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T13:07:00-05:00"
+        },
+        "from": {
+         "name": "Huntington",
+         "lat": 40.8530097,
+         "lon": -73.4095258
+        },
+        "to": {
+         "name": "Stony Brook",
+         "lat": 40.9203225,
+         "lon": -73.1285494
+        },
+        "legGeometry": {
+         "points": "ibjxFpx`_Mg@yBk@eCk@cCk@cCk@cCk@cCm@cCk@eCk@cCk@cCk@cCk@eCk@cCi@cCk@cCk@eCk@cCk@cCk@eCk@cCk@cCk@eCk@cCi@cCk@eCk@cCk@cCk@cCm@cCi@eCk@cCm@cCk@cCk@eCk@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cCm@cCk@cCm@cCk@cCk@cC]uA??Om@k@cCm@cCk@eCk@aCm@cCm@cCk@cCk@cCi@eCa@iCWmCQmCSmCQmCSmCQoCSmCQmCSmCQmC[kCi@eC{@yBgAiBsA}AuA{AoAaBkAiBiAiBiAiBiAiBiAkBiAiBiAiBiAkBkAiBiAiBiAiBgAkBcAqB}@wBw@{Bo@aCi@eCc@gCYkCSmCMoCEoCEoCEqCEoCGoCCkB??Ac@EqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCGoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCGoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCGqCEoCCoCGoCEoCEqCEoCEoCEoCEoCEqCEoCEoCEoCEqCEoCEoCEoCEoCEqCCoB??A_@EoCEoCEqCAoCFoCPmC^iCj@eCt@}B|@uB~@sB`AsB`AsB`AsB~@sB`AsB`AsB`AsB~@sB`AsB`AsB`AsB`AsB`AsB`AsB`AsB~@sB`AsB`AsB`AsB`AsB`AsB~@sB`AqB`AsB`AsB`AsBfAmBnAaBvAuA|AkA`B}@bBy@dB{@bBy@bBy@bBy@dBy@bBy@`B_AzAoApA_BfAkB|@wBz@wBz@yBz@yBz@wBz@yB~@sBhAiBrA}AtAyAtAyAtAyAtAwAtAyAtAyArA}AhAiBx@yBh@eCb@gC`@iCb@gCd@gCl@cCx@yB~@uB|@uB~@wB|@uB|@uB~@uB~@uB|@wBt@{Bh@eCZkCJoCDoCDoC?oCMoCYkCc@gCc@iCe@gCc@gCe@gCc@gCOu@??UqAc@gCe@gCc@gCe@gCe@gCk@cCw@{BaAsBeAoBeAmBgAmBeAmBgAmBeAmBgAoBeAmBgAkBgAmBkAgBkAgBmAgBkAgBkAeBmAgBkAgBmAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAeBkAgBmAgBkAgBkAgBkAgBmAeBkAgBkAgBmAgBkAgB{@oA??OUmAgBkAgBkAgBmAgBkAeBkAgBkAgBmAgBkAgBkAeBmAgBkAgBkAgBmAgBkAgBkAeBkAgBmAgBkAgBkAgBmAeBkAgBkAgBmAgBkAgBkAeBoAcBuAwA_BgAeBu@gBo@gBo@eBo@gBm@gBo@gBo@gBo@eBo@gBo@gBo@gBo@gBo@eBo@gBo@gBo@gBo@eBu@_BcA{AoAuAyAsA{AsA}AsA{AwAuA_BeAgBm@kBUmBBkBXiB`@iB`@iBb@kB^kBRmBAkB[eBs@}AiAqA_BeAmBcAqBcAqBcAqBaAqBcAqBeAoBmAeBuAyAyAsAyAqAyAsA{AkA_BgA_BcAaBaAa@W"
+        },
+        "headsign": "Port Jefferson",
+        "route": {
+         "shortName": null,
+         "longName": "Port Jefferson Branch",
+         "color": "006EC7",
+         "textColor": "FFFFFF",
+         "agency": {
+          "gtfsId": "38:LI",
+          "name": "Long Island Rail Road"
+         }
+        },
+        "trip": {
+         "tripShortName": "650"
+        }
+       },
+       {
+        "mode": "WALK",
+        "duration": 709.0,
+        "distance": 856.84,
+        "transitLeg": false,
+        "start": {
+         "scheduledTime": "2026-12-09T13:07:00-05:00"
+        },
+        "end": {
+         "scheduledTime": "2026-12-09T13:18:49-05:00"
+        },
+        "from": {
+         "name": "Stony Brook",
+         "lat": 40.9203225,
+         "lon": -73.1285494
+        },
+        "to": {
+         "name": "Destination",
+         "lat": 40.916,
+         "lon": -73.123
+        },
+        "legGeometry": {
+         "points": "_gwxFl|i}L@@DKQMACA?AACAAADMDSRNHQ@ABADC@EHCFEd@UXQJGFIb@e@b@_@TUr@q@JKNSTMZE`@CNAD@PQJsANSAOFy@Di@Do@^gGHw@fBTj@FZD@MLuBNBD@zALH@ZCBa@De@"
+        },
+        "headsign": null,
+        "route": null,
+        "trip": null
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
