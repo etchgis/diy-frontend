@@ -283,7 +283,8 @@ export async function fetchOtpItineraries(
     origin: parseLatLon(fromPlace),
     destination: parseLatLon(toPlace),
     dateTime: formatOffsetDateTime(when ?? new Date()),
-    first: 5,
+    // Ask for more when a walking limit will filter some results out afterwards.
+    first: maxWalkDistance != null ? 10 : 5,
     searchWindow: "PT6H",
     transit: transitModesFor(allowedModes),
   };
@@ -348,4 +349,33 @@ export async function fetchOtpWalkItinerary(
   } catch {
     return null;
   }
+}
+
+// Collect the itineraries the app chooses from: transit trips (when the allowed modes allow
+// transit) plus a walk-only trip when walking is allowed, it takes under 20 minutes and it is
+// within the walking limit. Throws when nothing is left.
+export async function collectItineraries(
+  url: string,
+  options: OtpQueryOptions,
+  fetchImpl: FetchLike = fetch
+): Promise<any[]> {
+  const { allowedModes, maxWalkDistance } = options;
+  const transit = wantsTransit(allowedModes)
+    ? limitWalking(await fetchOtpItineraries(url, options, fetchImpl), maxWalkDistance)
+    : [];
+  const all: any[] = [...transit];
+
+  const walkAllowed = !allowedModes || allowedModes.includes("WALK");
+  if (walkAllowed) {
+    const walk = await fetchOtpWalkItinerary(url, options, fetchImpl);
+    const [withinLimit] = limitWalking(walk ? [walk] : [], maxWalkDistance);
+    if (withinLimit && withinLimit.duration < 1200) {
+      all.push(withinLimit);
+    }
+  }
+
+  if (all.length === 0) {
+    throw new Error("There is currently no good trip for this destination.");
+  }
+  return all;
 }

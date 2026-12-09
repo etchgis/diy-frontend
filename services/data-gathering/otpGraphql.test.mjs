@@ -12,6 +12,7 @@ import {
   wantsTransit,
   hasTransitLeg,
   limitWalking,
+  collectItineraries,
 } from "./otpGraphql.ts";
 
 const busFixture = JSON.parse(
@@ -264,7 +265,8 @@ test("fetchOtpItineraries posts GraphQL request and returns converted itinerarie
     body.variables.dateTime,
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/
   );
-  assert.equal(body.variables.first, 5);
+  // A walking limit (800 here) asks for more results because some are filtered out afterwards.
+  assert.equal(body.variables.first, 10);
   assert.equal(body.variables.searchWindow, "PT6H");
   assert.deepEqual(body.variables.transit, [{ mode: "BUS" }]);
 
@@ -371,4 +373,68 @@ test('limitWalking drops itineraries that walk farther than the limit', () => {
   assert.equal(limitWalking(list, 400).length, 1);
   assert.equal(limitWalking(list, 1000).length, 2);
   assert.equal(limitWalking([], 400).length, 0);
+});
+
+// A fake server: the transit query returns the bus fixture; the walk query returns a walk of the given seconds.
+function fakeServer(walkSeconds, calls) {
+  return async (_url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.query === PLAN_WALK_QUERY ? 'walk' : 'transit');
+    if (body.query === PLAN_WALK_QUERY) {
+      const walk = {
+        data: { planConnection: { edges: [{ node: {
+          start: '2026-12-09T09:00:00-05:00', end: '2026-12-09T09:10:00-05:00',
+          duration: walkSeconds, numberOfTransfers: 0, walkDistance: 600,
+          legs: [{ mode: 'WALK', duration: walkSeconds, distance: 600, transitLeg: false,
+            start: { scheduledTime: '2026-12-09T09:00:00-05:00' }, end: { scheduledTime: '2026-12-09T09:10:00-05:00' },
+            from: { name: 'a', lat: 1, lon: 1 }, to: { name: 'b', lat: 1, lon: 2 }, legGeometry: { points: '' } }],
+        } }] } },
+      };
+      return { ok: true, status: 200, text: async () => JSON.stringify(walk), json: async () => walk };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(busFixture), json: async () => busFixture };
+  };
+}
+const OPTS = { fromPlace: '42.6526,-73.7562', toPlace: '42.6542,-73.774', when: new Date('2026-12-09T14:00:00Z') };
+
+test('collectItineraries: no mode list asks transit and walk; short walk is added', async () => {
+  const calls = [];
+  const out = await collectItineraries('u', OPTS, fakeServer(900, calls));
+  assert.deepEqual(calls, ['transit', 'walk']);
+  assert.equal(out.length, 2);
+});
+
+test('collectItineraries: a walk of 1200 seconds or more is not added', async () => {
+  const out = await collectItineraries('u', OPTS, fakeServer(1454, []));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].legs.some((l) => l.transitLeg), true);
+});
+
+test('collectItineraries: only WALK allowed makes no transit query', async () => {
+  const calls = [];
+  const out = await collectItineraries('u', { ...OPTS, allowedModes: ['WALK'] }, fakeServer(900, calls));
+  assert.deepEqual(calls, ['walk']);
+  assert.equal(out.length, 1);
+});
+
+test('collectItineraries: BUS only makes no walk query', async () => {
+  const calls = [];
+  await collectItineraries('u', { ...OPTS, allowedModes: ['BUS'] }, fakeServer(900, calls));
+  assert.deepEqual(calls, ['transit']);
+});
+
+test('collectItineraries: the walking limit removes trips and the walk; empty result throws', async () => {
+  await assert.rejects(
+    collectItineraries('u', { ...OPTS, maxWalkDistance: 100 }, fakeServer(900, [])),
+    /no good trip/
+  );
+  const out = await collectItineraries('u', { ...OPTS, maxWalkDistance: 1000 }, fakeServer(900, []));
+  assert.equal(out.length >= 1, true);
+});
+
+test('collectItineraries: a long walk alone throws instead of returning nothing', async () => {
+  await assert.rejects(
+    collectItineraries('u', { ...OPTS, allowedModes: ['WALK'] }, fakeServer(1454, [])),
+    /no good trip/
+  );
 });
