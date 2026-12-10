@@ -34,8 +34,16 @@ interface Slide {
   data?: any;
 }
 
+// Settings only the admin page changes. The editor never shows them; it only
+// carries them through on publish 
+export interface AdminSettings {
+  congestionVenues?: string[];
+}
+
 interface Store {
   template?: string;
+  adminSettings?: AdminSettings;
+  setAdminSettings: (settings: AdminSettings | undefined) => void;
   slides: Slide[];
   address?: string;
   url?: string;
@@ -156,6 +164,10 @@ export const useGeneralStore = create<Store>()(
 
       setOrgSlideOverrides: (orgSlideOverrides) => set(() => ({
         orgSlideOverrides,
+      })),
+
+      setAdminSettings: (adminSettings) => set(() => ({
+        adminSettings,
       })),
 
       setRotationInterval: (interval) => set(() => ({

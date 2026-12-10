@@ -136,6 +136,7 @@ export default function LandingPage() {
       customSlideOrder: undefined,
       orgSlideOverrides: undefined,
       currentOrgId: undefined,
+      adminSettings: undefined,
     });
 
     setUrl('');

@@ -660,13 +660,35 @@ export function buildPublishPayload() {
     (json as any).orgSlideOverrides = orgSlideOverrides;
   }
 
+  const { adminSettings } = useGeneralStore.getState();
+  if (adminSettings && Object.keys(adminSettings).length > 0) {
+    (json as any).adminSettings = adminSettings;
+  }
+
   return json;
+}
+
+
+async function withPublishedAdminSettings(json: any, backendUrl: string) {
+  if (!json.shortcode) return json;
+  try {
+    const response = await fetch(`${backendUrl}/config/${json.shortcode}`, { cache: 'no-store' });
+    if (!response.ok) return json; 
+    const published = await response.json();
+    const { adminSettings: _stale, ...rest } = json;
+    return published?.adminSettings && typeof published.adminSettings === 'object'
+      ? { ...rest, adminSettings: published.adminSettings }
+      : rest;
+  } catch {
+    return json;
+  }
 }
 
 export async function sendPublishPayload(json: any) {
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
   if (!backendUrl) throw new Error('Missing backend URL');
 
+  json = await withPublishedAdminSettings(json, backendUrl);
   const body = JSON.stringify(json);
   console.log(`[PUBLISH] payload size: ${(body.length / 1024).toFixed(1)} KB`);
   const response = await fetch(`${backendUrl}/upload/${json.shortcode}`, {

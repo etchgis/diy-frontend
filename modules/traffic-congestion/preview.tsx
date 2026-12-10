@@ -6,11 +6,21 @@ import { useResScale } from "@/hooks/useResScale";
 import { usePathname } from "next/navigation";
 import Footer from "@/components/shared-components/footer";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import VenueOverlay from "./venue-overlay";
+import type { MapView } from "./venue-geometry";
+import { resolveCongestionVenues } from "./venues";
 
 // The organisation slug astrostation resolves (NYSDOT owns the template), not its id.
 const CONGESTION_ORG = 'nysdot';
-const CONGESTION_SLUG = 'congestion-nyc';
+const CONGESTION_SLUG = 'congestion-ny';
+
+// Image size requested from astrostation. The venue overlay uses the same
+// numbers so its outline lands where the map draws the venue.
+const MAP_W = 2048;
+const MAP_H = 1152;
+// The template's own camera when no lat/lon is sent.
+const DEFAULT_VIEW = { lat: 40.72, lon: -73.94, zoom: 10 };
 
 const MOCK_LEGEND = [
   { label: 'Free Flow', color: '#22c55e' },
@@ -45,6 +55,9 @@ export default function TrafficCongestionPreview({
   const contentTextSize = useTrafficCongestionStore((state) => state.slides[slideId]?.contentTextSize || 5);
 
   const coordinates = useGeneralStore((state) => state.coordinates);
+  // Highlighted venues are an admin-only screen setting (see ./venues.ts).
+  const venueIds = useGeneralStore((state) => state.adminSettings?.congestionVenues);
+  const venues = useMemo(() => resolveCongestionVenues(venueIds), [venueIds]);
   const defaultFontFamily = useGeneralStore((state) => state.defaultFontFamily);
   const showFooter = useGeneralStore((state) => state.slides.find((s) => s.id === slideId)?.showFooter ?? true);
   const logoBaseHeight = useGeneralStore((state) => state.logoBaseHeight);
@@ -66,8 +79,11 @@ export default function TrafficCongestionPreview({
 
   const center = mapCenter ?? (coordinates ? [coordinates.lat, coordinates.lng] as [number, number] : null);
   const baseParams = center
-    ? `w=2048&h=1152&lat=${center[0]}&lon=${center[1]}&zoom=${mapZoom}`
-    : `w=2048&h=1152`;
+    ? `w=${MAP_W}&h=${MAP_H}&lat=${center[0]}&lon=${center[1]}&zoom=${mapZoom}`
+    : `w=${MAP_W}&h=${MAP_H}`;
+  const mapView: MapView = center
+    ? { lat: center[0], lon: center[1], zoom: mapZoom, w: MAP_W, h: MAP_H }
+    : { ...DEFAULT_VIEW, w: MAP_W, h: MAP_H };
   const etchMapUrl = `https://api.etch.app/astrostation/maps/${CONGESTION_ORG}/${CONGESTION_SLUG}/static.png?${baseParams}`;
 
   useEffect(() => {
@@ -159,6 +175,7 @@ export default function TrafficCongestionPreview({
                 });
               }}
             />
+            {!imageLoading && <VenueOverlay venues={venues} view={mapView} />}
             {imageLoading && (
               <div className="absolute top-3 right-3 z-20 flex items-center gap-2 bg-black/50 rounded-full px-3 py-1.5 pointer-events-none">
                 <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin flex-shrink-0" />

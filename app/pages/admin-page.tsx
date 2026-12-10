@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { useState, useEffect, useCallback } from "react"
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts"
+import { CONGESTION_VENUES } from "@/modules/traffic-congestion/venues"
 
 interface ScreenMetrics {
   screen_views: number;
@@ -108,6 +109,103 @@ function MetricsChart({ timeseries }: { timeseries: ScreenMetrics['timeseries'] 
   );
 }
 
+// Internal-only screen settings, stored in the config's adminSettings. The
+// screen's own editor never shows these and carries them through on publish.
+function AdminSettingsPanel({ shortcode }: { shortcode: string }) {
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [status, setStatus] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error'>('loading');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${backendUrl}/config/${shortcode}`, { cache: 'no-store' })
+      .then((r) => { if (!r.ok) throw new Error(`Could not load config (${r.status})`); return r.json(); })
+      .then((config) => {
+        if (cancelled) return;
+        const ids: string[] = config?.adminSettings?.congestionVenues ?? [];
+        setSelected(ids);
+        setSaved(ids);
+        setStatus('idle');
+      })
+      .catch((err) => { if (!cancelled) { setStatus('error'); setMessage(err.message); } });
+    return () => { cancelled = true; };
+  }, [backendUrl, shortcode]);
+
+  const toggle = (id: string) =>
+    setSelected((cur) => (cur ?? []).includes(id) ? (cur ?? []).filter((v) => v !== id) : [...(cur ?? []), id]);
+
+  const dirty = selected !== null && (selected.length !== saved.length || selected.some((id) => !saved.includes(id)));
+
+  const save = async () => {
+    if (!selected) return;
+    setStatus('saving');
+    setMessage('');
+    try {
+      // Re-read the latest config right before writing, so a publish that
+      // landed since this panel opened isn't overwritten.
+      const r = await fetch(`${backendUrl}/config/${shortcode}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(`Could not load config (${r.status})`);
+      const config = await r.json();
+      const adminSettings = { ...(config.adminSettings ?? {}), congestionVenues: selected };
+      if (selected.length === 0) delete adminSettings.congestionVenues;
+      const next = { ...config };
+      if (Object.keys(adminSettings).length > 0) next.adminSettings = adminSettings;
+      else delete next.adminSettings;
+
+      const w = await fetch(`${backendUrl}/upload/${shortcode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next),
+      });
+      if (!w.ok) throw new Error(`Save failed (${w.status})`);
+      setSaved(selected);
+      setStatus('saved');
+    } catch (err: any) {
+      setStatus('error');
+      setMessage(err?.message ?? 'Save failed');
+    }
+  };
+
+  return (
+    <div className="mt-4 border border-[#e2e8f0] rounded p-3 bg-[#f8fafc]">
+      <p className="text-xs font-semibold text-[#4a5568] mb-1">Internal settings</p>
+      <p className="text-[11px] text-[#9ca3af] mb-2">Only changeable here. The screen&apos;s owner can&apos;t see or edit these, and their publishes keep them.</p>
+      {status === 'loading' ? (
+        <p className="text-xs text-[#9ca3af]">Loading…</p>
+      ) : selected === null ? (
+        <p className="text-xs text-red-600">{message}</p>
+      ) : (
+        <>
+          <p className="text-xs text-[#4a5568] mb-1">Traffic congestion map highlights</p>
+          <div className="flex flex-col gap-1 mb-2">
+            {Object.entries(CONGESTION_VENUES).map(([id, { label }]) => (
+              <label key={id} className="flex items-center gap-2 text-xs text-[#1a202c] cursor-pointer">
+                <input type="checkbox" checked={selected.includes(id)} onChange={() => toggle(id)} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              onClick={save}
+              disabled={!dirty || status === 'saving'}
+              className="bg-[#0b5583] hover:bg-[#0b5583]/90 text-white px-3 py-1 text-xs h-auto"
+            >
+              {status === 'saving' ? 'Saving…' : 'Save'}
+            </Button>
+            {status === 'saved' && !dirty && (
+              <span className="text-xs text-green-600">Saved. TVs pick it up the next time they reload.</span>
+            )}
+            {status === 'error' && <span className="text-xs text-red-600">{message}</span>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ScreenCard({
   screen,
   confirmReset,
@@ -128,6 +226,7 @@ function ScreenCard({
   isCustom?: boolean;
 }) {
   const [showGraph, setShowGraph] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [tempPassword, setTempPassword] = useState("");
   const m = screen.metrics ?? { screen_views: 0, qr_visits: 0, heartbeats: 0 };
 
@@ -164,9 +263,18 @@ function ScreenCard({
               >
                 {showGraph ? 'Hide graph' : 'View graph'}
               </button>
+              {!isCustom && (
+                <button
+                  onClick={() => setShowSettings(s => !s)}
+                  className="text-[10px] text-[#0b5583] underline ml-1"
+                >
+                  {showSettings ? 'Hide internal settings' : 'Internal settings'}
+                </button>
+              )}
             </div>
 
             {showGraph && <MetricsChart timeseries={m.timeseries} />}
+            {showSettings && !isCustom && <AdminSettingsPanel shortcode={screen.shortcode} />}
           </div>
 
           <div className="ml-4 flex flex-col items-end gap-2">
