@@ -7,6 +7,7 @@ import { useResScale } from "@/hooks/useResScale";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import Footer from "@/components/shared-components/footer";
+import { useFrameSize } from "@/components/resolution-frame";
 import ResizableImage from "@/components/shared-components/resizable-image";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
 import RichTextRenderer from "@/components/shared-components/rich-text-renderer";
@@ -95,6 +96,11 @@ export default function Template2Preview({
   const resolution = useGeneralStore((state) => state.resolution);
   const resScale = useResScale(resolution);
   const logoHeight = isEditor ? logoBaseHeight : logoBaseHeight * resScale;
+
+  const frame = useFrameSize();
+  const portrait = !isEditor && !!frame && frame.h > frame.w;
+  const boxStyle = (size: string): React.CSSProperties =>
+    portrait ? { flex: `${parseFloat(size) || 50} 1 0%`, minHeight: 0 } : { width: size };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     if (!isEditor) return;
@@ -198,11 +204,11 @@ export default function Template2Preview({
       )}
 
       {/* Content Area */}
-      <div className="flex-1 p-6 flex gap-4 min-h-0">
+      <div className={`flex-1 p-6 flex gap-4 min-h-0 ${portrait ? "flex-col" : ""}`}>
         {/* Left Image Box */}
         <div
           className="min-w-0 flex flex-col"
-          style={{ width: leftContentSize }}
+          style={boxStyle(leftContentSize)}
         >
           <input
             type="file"
@@ -273,10 +279,10 @@ export default function Template2Preview({
         {/* Right Text Box */}
         <div
           className="min-w-0 flex flex-col"
-          style={{ width: rightContentSize }}
+          style={boxStyle(rightContentSize)}
         >
           <div
-            className={`flex-1 rounded-lg p-6 flex items-start ${
+            className={`flex-1 min-h-0 rounded-lg p-6 flex items-start ${
               isEditor ? "border-2 border-[#11d1f7] bg-[#11d1f7]/10" : ""
             }`}
           >

@@ -2,7 +2,7 @@ import { proxyImageUrl } from "@/utils/proxyImageUrl";
 import { useAvailableImage } from "@/lib/uploadedImages";
 import { useRouteTimesStore } from './store';
 import { useGeneralStore } from '@/stores/general';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type CSSProperties } from 'react';
 import { formatDepartureTime } from '@/services/data-gathering/fetchRouteData';
 import { formatTime12Hour } from '@/utils/timeFormatters';
 import mapboxgl from 'mapbox-gl';
@@ -10,10 +10,13 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import { renderRouteOnMap, calculateRouteBounds } from '@/services/map/renderRouteOnMap';
 import type { RouteDataItem, TripData, StopInfo, Departure, StopWithDepartures, PatternStop } from '@/types/route-times';
 import { useResScale } from "@/hooks/useResScale";
+import { useFrameSize } from "@/components/resolution-frame";
 
 mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_KEY;
 
-export default function RouteTimesPreview({ slideId }: { slideId: string }) {
+const PORTRAIT_TEXT_ZOOM = 2.75;
+
+export default function RouteTimesPreview({ slideId, interactive = false }: { slideId: string; interactive?: boolean }) {
   const slideData = useRouteTimesStore((state) => state.slides[slideId]);
 
   const backgroundColor = slideData?.backgroundColor || '#192F51';
@@ -42,6 +45,9 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
   const resolution = useGeneralStore((state) => state.resolution);
   const resScale = useResScale(resolution);
   const logoHeight = logoBaseHeight * resScale;
+  const frame = useFrameSize();
+  const portrait = !!frame && frame.h > frame.w;
+  const textZoom = portrait ? { zoom: PORTRAIT_TEXT_ZOOM } : undefined;
 
   // Convert 1-10 scale to multiplier (5 = 1.0x, 1 = 0.6x, 10 = 1.5x)
   const titleSizeMultiplier = 0.5 + titleTextSize * 0.1;
@@ -52,6 +58,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapContainer, setMapContainer] = useState<HTMLDivElement | null>(null);
+  const [selectedStop, setSelectedStop] = useState<number | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const mapIdRef = useRef<string>(`map-${Math.random().toString(36).substr(2, 9)}`);
@@ -131,14 +138,20 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
       // Store reference
       mapRef.current = map;
 
-      // Disable interactions for preview
-      map.dragPan.disable();
       map.scrollZoom.disable();
       map.boxZoom.disable();
       map.dragRotate.disable();
       map.keyboard.disable();
-      map.doubleClickZoom.disable();
-      map.touchZoomRotate.disable();
+      if (interactive) {
+        map.touchZoomRotate.disableRotation();
+        map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+        const controls = map.getContainer().querySelector<HTMLElement>('.mapboxgl-ctrl-top-right');
+        if (controls) controls.style.zoom = String(PORTRAIT_TEXT_ZOOM);
+      } else {
+        map.dragPan.disable();
+        map.doubleClickZoom.disable();
+        map.touchZoomRotate.disable();
+      }
 
       // Force a resize and mark as loaded after map loads
       map.once('load', () => {
@@ -156,6 +169,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
             markers: markersRef.current,
           });
           markersRef.current = newMarkers;
+          sizeMarkers(null);
 
           if ((currentPd.stops && currentPd.stops.length > 0) || (currentPd.coordinates && currentPd.coordinates.length > 0)) {
             const bounds = calculateRouteBounds(currentPd.stops, currentPd.coordinates);
@@ -189,7 +203,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
         }
       }
     };
-  }, [viewMode, slideId, mapContainer]);
+  }, [viewMode, slideId, mapContainer, interactive]);
 
   // Update map with pattern data changes
   useEffect(() => {
@@ -206,6 +220,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
         markers: markersRef.current,
       });
       markersRef.current = newMarkers;
+      sizeMarkers(null);
 
       // Update bounds if we have stops or route coordinates
       if ((patternData.stops && patternData.stops.length > 0) || (patternData.coordinates && patternData.coordinates.length > 0)) {
@@ -229,6 +244,20 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
       mapRef.current.once('idle', updateMapData);
     }
   }, [patternData, selectedRoute, viewMode]);
+
+  useEffect(() => {
+    if (!mapContainer || !mapLoaded) return;
+    const observer = new ResizeObserver(() => {
+      const map = mapRef.current;
+      const pd = patternDataRef.current;
+      if (!map) return;
+      map.resize();
+      const bounds = pd ? calculateRouteBounds(pd.stops, pd.coordinates) : null;
+      if (bounds) map.fitBounds(bounds, { padding: 80, maxZoom: 15, duration: 0 });
+    });
+    observer.observe(mapContainer);
+    return () => observer.disconnect();
+  }, [mapContainer, mapLoaded]);
 
 
   // Get unique trips for timetable view
@@ -361,14 +390,42 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
     }
   }
 
+  const sizeMarkers = (selectedIndex: number | null) => {
+    if (!interactive) return;
+    markersRef.current.forEach((marker) => {
+      const el = marker.getElement();
+      const selected = el.textContent === String((selectedIndex ?? -1) + 1);
+      el.style.width = el.style.height = selected ? '66px' : '42px';
+      el.style.fontSize = selected ? '30px' : '20px';
+      el.style.borderWidth = selected ? '5px' : '3px';
+      el.style.zIndex = selected ? '20' : '10';
+    });
+  };
+
+  const focusStop = (stop: PatternStop, index: number) => {
+    const map = mapRef.current;
+    const lngLat = stop.coordinates?.length === 2
+      ? stop.coordinates as [number, number]
+      : stop.lon !== undefined && stop.lat !== undefined ? [stop.lon, stop.lat] as [number, number] : null;
+    if (!map || !lngLat) return;
+    setSelectedStop(index);
+    map.flyTo({ center: lngLat, zoom: 16, duration: 800 });
+    sizeMarkers(index);
+    const panel = mapContainer?.parentElement;
+    if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const renderMapView = () => {
     const stops = patternData?.stops || [];
 
     return (
-      <div className="flex h-full">
+      <div className={`flex h-full ${portrait ? "flex-col-reverse" : ""}`}>
         {/* Left Panel - Stop Times */}
-        <div className="w-[30%] border-r border-gray-200 overflow-y-auto" style={{ backgroundColor: tableColor }}>
-          <div className="p-4">
+        <div
+          className={`${portrait ? "relative z-10 flex-1 min-h-0 border-t" : "w-[30%] border-r"} border-gray-200 overflow-y-auto`}
+          style={{ backgroundColor: tableColor }}
+        >
+          <div className="p-4" style={textZoom}>
             <h3 className="font-semibold mb-3" style={{ color: tableTextColor, fontSize: `${16 * contentSizeMultiplier}px` }}>Stop Times</h3>
             <div className="space-y-3">
               {stops.map((stop: PatternStop, index: number) => {
@@ -392,7 +449,12 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
                   .slice(0, 4);
 
                 return (
-                  <div key={stopId || `stop-${index}`} className="border-b border-gray-100 pb-3">
+                  <div
+                    key={stopId || `stop-${index}`}
+                    className={`border-b border-gray-100 pb-3 ${interactive ? "cursor-pointer -mx-2 px-2 pt-2 rounded" : ""}`}
+                    style={interactive && selectedStop === index ? { backgroundColor: 'rgba(0,0,0,0.06)' } : undefined}
+                    onClick={interactive ? () => focusStop(stop, index) : undefined}
+                  >
                     <div className="flex items-start gap-2">
                       <div
                         className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
@@ -445,7 +507,10 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
         </div>
 
         {/* Right Panel - Map */}
-        <div className="flex-1 relative" style={{ minHeight: '400px' }}>
+        <div
+          className={portrait ? "relative z-0 flex-shrink-0 h-[40%] overflow-hidden" : "flex-1 relative"}
+          style={portrait ? { clipPath: 'inset(0)', isolation: 'isolate' } : { minHeight: '400px' }}
+        >
           <div
             ref={setMapContainer}
             id={mapIdRef.current}
@@ -473,8 +538,15 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
     const stops = getAllStops();
     const trips = getUniqueTrips();
 
-    // Limit to first 5 stops for display
-    const displayStops = stops.slice(0, 5);
+    const maxStops = interactive ? stops.length : portrait ? 3 : 5;
+    const displayStops = stops.slice(0, maxStops);
+    const stickyCell = (shaded: boolean): CSSProperties | undefined => interactive ? {
+      position: 'sticky',
+      left: 0,
+      zIndex: 1,
+      backgroundColor: tableColor,
+      backgroundImage: shaded ? 'linear-gradient(rgba(0,0,0,0.05), rgba(0,0,0,0.05))' : undefined,
+    } : undefined;
 
     // Check if there are different headsigns
     const uniqueHeadsigns = new Set(trips.map(trip => trip.headsign));
@@ -485,6 +557,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
 
     return (
       <div className="h-full overflow-hidden p-4" style={{ backgroundColor: tableColor }}>
+        <div className={portrait ? "" : "h-full"} style={textZoom}>
         {(isShowingNextDay || isShowingLaterToday) && (
           <div className="mb-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg">
             <p className="text-blue-800 text-sm font-medium">
@@ -512,14 +585,14 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
             </div>
           </div>
         ) : (
-          <div className="h-full">
-            <table className="w-full border-collapse table-fixed">
+          <div className={interactive ? "overflow-x-auto" : "h-full"}>
+            <table className={interactive ? "min-w-full border-collapse" : "w-full border-collapse table-fixed"}>
               <thead>
                 <tr>
                   {showTripColumn && (
                     <th
                       className="text-left p-3 border-b-2 font-semibold"
-                      style={{ color: tableTextColor, borderColor: tableTextColor }}
+                      style={{ color: tableTextColor, borderColor: tableTextColor, ...stickyCell(false), ...(interactive && { minWidth: '6rem' }) }}
                     >
                       Trip
                     </th>
@@ -527,8 +600,8 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
                   {displayStops.map((stop: StopInfo) => (
                     <th
                       key={stop.id}
-                      className="text-center p-2 border-b-2 font-semibold truncate"
-                      style={{ color: tableTextColor, borderColor: tableTextColor }}
+                      className={`text-center p-2 border-b-2 font-semibold ${portrait ? "break-words leading-tight" : "truncate"}`}
+                      style={{ color: tableTextColor, borderColor: tableTextColor, ...(interactive && { minWidth: '7rem' }) }}
                       title={stop.name}
                     >
                       {stop.name}
@@ -541,11 +614,11 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
                   <tr key={trip.tripId} className={tripIndex % 2 === 0 ? 'bg-black/5' : ''}>
                     {showTripColumn && (
                       <td
-                        className="p-2 border-b font-medium max-w-0"
-                        style={{ color: tableTextColor }}
+                        className={`p-2 border-b font-medium ${interactive ? "" : "max-w-0"}`}
+                        style={{ color: tableTextColor, ...stickyCell(tripIndex % 2 === 0) }}
                       >
                         <div className="flex items-center gap-2">
-                          <span
+                          {!portrait && <span
                             className="px-2 py-1 text-xs font-bold rounded flex-shrink-0"
                             style={{
                               backgroundColor: selectedRoute?.route_color ? `#${selectedRoute.route_color}` : '#0074D9',
@@ -553,8 +626,8 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
                             }}
                           >
                             {selectedRoute?.route_short_name || 'Route'}
-                          </span>
-                          <span className="text-sm truncate" title={trip.headsign}>{trip.headsign}</span>
+                          </span>}
+                          <span className={`text-sm ${portrait ? "break-words leading-tight" : "truncate"}`} title={trip.headsign}>{trip.headsign}</span>
                         </div>
                       </td>
                     )}
@@ -575,15 +648,16 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
               </tbody>
             </table>
 
-            {stops.length > 5 && (
+            {!interactive && stops.length > maxStops && (
               <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
                 <p className="text-yellow-800 text-sm">
-                  ⚠️ Showing first 5 stops only. Timetable view works best with fewer stops.
+                  ⚠️ Showing first {maxStops} stops only. Timetable view works best with fewer stops.
                 </p>
               </div>
             )}
           </div>
         )}
+        </div>
       </div>
     );
   };
@@ -602,7 +676,7 @@ export default function RouteTimesPreview({ slideId }: { slideId: string }) {
 
       {/* Header */}
       {showTitle && (
-        <div className="p-4 z-10 flex items-center">
+        <div className="p-4 z-10 flex items-center" style={textZoom}>
           <div className="flex-1">
             <h1
               className="font-bold flex items-center gap-3"

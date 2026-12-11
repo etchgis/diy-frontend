@@ -1,5 +1,9 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState, ReactNode, CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, ReactNode, CSSProperties } from 'react';
+
+const FrameSizeContext = createContext<{ w: number; h: number } | null>(null);
+
+export const useFrameSize = () => useContext(FrameSizeContext);
 
 interface ResolutionFrameProps {
   logicalW: number;
@@ -7,6 +11,8 @@ interface ResolutionFrameProps {
   fontFamilyStyle?: CSSProperties;
   children: ReactNode;
   background?: string;
+  // 'width': fill the parent's width, height from the aspect ratio.
+  fit?: 'contain' | 'width';
 }
 
 // Slides size themselves with var(--cqw) etc. instead of CSS container units,
@@ -20,22 +26,25 @@ function frameUnits(w: number, h: number): CSSProperties {
   } as CSSProperties;
 }
 
-export function ResolutionFrame({ logicalW, logicalH, fontFamilyStyle = {}, children, background = '#111' }: ResolutionFrameProps) {
+export function ResolutionFrame({ logicalW, logicalH, fontFamilyStyle = {}, children, background = '#111', fit = 'contain' }: ResolutionFrameProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState<number | null>(null);
+  const frameSize = useMemo(() => ({ w: logicalW, h: logicalH }), [logicalW, logicalH]);
 
   const computeScale = () => {
     const el = wrapperRef.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
-    if (width > 0 && height > 0) {
+    if (fit === 'width') {
+      if (width > 0) setScale(width / logicalW);
+    } else if (width > 0 && height > 0) {
       setScale(Math.min(width / logicalW, height / logicalH));
     }
   };
 
   useLayoutEffect(() => {
     computeScale();
-  }, [logicalW, logicalH]);
+  }, [logicalW, logicalH, fit]);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -43,7 +52,22 @@ export function ResolutionFrame({ logicalW, logicalH, fontFamilyStyle = {}, chil
     const ro = new ResizeObserver(computeScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [logicalW, logicalH]);
+  }, [logicalW, logicalH, fit]);
+
+  if (fit === 'width') {
+    return (
+      <div
+        ref={wrapperRef}
+        style={{ width: '100%', aspectRatio: `${logicalW} / ${logicalH}`, position: 'relative', overflow: 'hidden', background, ...fontFamilyStyle }}
+      >
+        {scale != null && (
+          <div style={{ width: logicalW, height: logicalH, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', top: 0, left: 0, ...frameUnits(logicalW, logicalH) }}>
+            <FrameSizeContext.Provider value={frameSize}>{children}</FrameSizeContext.Provider>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const scaledW = scale != null ? Math.round(logicalW * scale) : 0;
   const scaledH = scale != null ? Math.round(logicalH * scale) : 0;
@@ -56,7 +80,7 @@ export function ResolutionFrame({ logicalW, logicalH, fontFamilyStyle = {}, chil
       {scale != null && (
         <div style={{ width: scaledW, height: scaledH, overflow: 'hidden', position: 'relative', flexShrink: 0, ...fontFamilyStyle }}>
           <div style={{ width: logicalW, height: logicalH, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', ...frameUnits(logicalW, logicalH) }}>
-            {children}
+            <FrameSizeContext.Provider value={frameSize}>{children}</FrameSizeContext.Provider>
           </div>
         </div>
       )}

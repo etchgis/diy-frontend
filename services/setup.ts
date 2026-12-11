@@ -793,7 +793,6 @@ async function importData(setup: any) {
     useGeneralStore.getState().setOrgSlideOverrides(setup.orgSlideOverrides);
   }
 
-  // Always set, so a screen without admin settings never inherits another's.
   useGeneralStore.getState().setAdminSettings(
     setup.adminSettings && typeof setup.adminSettings === 'object' ? setup.adminSettings : undefined
   );

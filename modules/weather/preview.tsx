@@ -7,6 +7,7 @@ import { useResScale } from "@/hooks/useResScale";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import Footer from "@/components/shared-components/footer";
+import { useFrameSize } from "@/components/resolution-frame";
 import WeatherIcon from "@/components/shared-components/weather-icon";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
 
@@ -42,7 +43,8 @@ export default function WeatherPreview({
 }) {
   const pathname = usePathname();
   const isEditor = pathname.includes("/editor") && !previewMode;
-
+  const frame = useFrameSize();
+  const portrait = !isEditor && !!frame && frame.h > frame.w;
 
   const title = useWeatherStore(
     (state) => state.slides[slideId]?.title || ""
@@ -122,13 +124,13 @@ export default function WeatherPreview({
     : snowRowCount === hourlyRows.length ? "Chance of snow"
     : "Chance of rain / snow";
   const rowStyle = (isLast: boolean) => ({
-    padding: isEditor ? "5px 0" : "1cqmin 0",
+    padding: isEditor ? "5px 0" : "var(--cqmin) 0",
     borderBottom: isLast ? "none" : "1px solid rgba(255,255,255,0.1)",
-    fontSize: isEditor ? `${17.6 * contentSizeMultiplier}px` : `${3.8 * contentSizeMultiplier}cqmin`,
-    gap: isEditor ? "8px" : "1cqmin",
+    fontSize: isEditor ? `${17.6 * contentSizeMultiplier}px` : `calc(${3.8 * contentSizeMultiplier}*var(--cqmin))`,
+    gap: isEditor ? "8px" : "var(--cqmin)",
     minWidth: 0,
   });
-  const rowIconSize = isEditor ? `${24 * contentSizeMultiplier}px` : `${4.5 * contentSizeMultiplier}cqmin`;
+  const rowIconSize = isEditor ? `${24 * contentSizeMultiplier}px` : `calc(${4.5 * contentSizeMultiplier}*var(--cqmin))`;
 
   return (
     <div
@@ -182,7 +184,10 @@ export default function WeatherPreview({
       )}
 
       {/* Weather Content */}
-      <div className="flex-1 min-h-0 p-6 flex" style={{ gap: isEditor ? "8px" : "calc(1*var(--cqmin))" }}>
+      <div
+        className={`flex-1 min-h-0 p-6 flex ${portrait ? "flex-col justify-center" : ""}`}
+        style={{ gap: isEditor ? "8px" : `calc(${portrait ? 4 : 1}*var(--cqmin))` }}
+      >
         {dataError ? (
           <div className="w-full flex items-center justify-center">
             <p style={{ color: textColor, opacity: 0.7, fontSize: isEditor ? `${16 * contentSizeMultiplier}px` : `calc(${3 * contentSizeMultiplier}*var(--cqmin))` }}>
@@ -199,7 +204,7 @@ export default function WeatherPreview({
           <>
             {/* Left: Current Weather */}
             <div
-              className="flex-1 flex flex-col justify-center items-center"
+              className={`${portrait ? "flex-none" : "flex-1"} flex flex-col justify-center items-center`}
               style={{
                 backgroundColor: contentBackgroundColor || undefined,
                 borderRadius: contentBackgroundColor ? "8px" : undefined,
@@ -255,7 +260,7 @@ export default function WeatherPreview({
 
             {/* Right: 7-Day or Hourly Forecast */}
             <div
-              className="flex-1 flex flex-col justify-center"
+              className={`${portrait ? "flex-none" : "flex-1"} flex flex-col justify-center`}
               style={{
                 backgroundColor: contentBackgroundColor || undefined,
                 borderRadius: contentBackgroundColor ? "8px" : undefined,
@@ -268,7 +273,7 @@ export default function WeatherPreview({
                   fontSize: isEditor ? `${20.8 * contentSizeMultiplier}px` : `calc(${4 * contentSizeMultiplier}*var(--cqmin))`,
                   borderBottom: "1px solid rgba(255,255,255,0.2)",
                   paddingBottom: isEditor ? "4px" : "calc(0.5*var(--cqmin))",
-                  gap: isEditor ? "8px" : "1cqmin",
+                  gap: isEditor ? "8px" : "var(--cqmin)",
                 }}
               >
                 <span>{showHourly ? "Hourly Forecast" : "7-Day Forecast"}</span>
@@ -291,7 +296,7 @@ export default function WeatherPreview({
                       <span className="flex-shrink-0" style={{ width: "15%" }}>
                         {hour.temp}°
                       </span>
-                      <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "0.8cqmin", minWidth: 0 }}>
+                      <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "calc(0.8*var(--cqmin))", minWidth: 0 }}>
                         <WeatherIcon code={hour.code} size={rowIconSize} />
                         <span className="truncate" style={{ opacity: 0.8 }}>{hour.condition}</span>
                       </span>
@@ -318,7 +323,7 @@ export default function WeatherPreview({
                         <span className="flex-shrink-0" style={{ width: "25%" }}>
                           {day.high}°/{day.low}°
                         </span>
-                        <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "0.8cqmin", minWidth: 0 }}>
+                        <span className="flex items-center overflow-hidden" style={{ flex: 1, gap: isEditor ? "6px" : "calc(0.8*var(--cqmin))", minWidth: 0 }}>
                           <WeatherIcon code={day.code} size={rowIconSize} />
                           <span className="truncate" style={{ opacity: 0.8 }}>{day.condition}</span>
                         </span>

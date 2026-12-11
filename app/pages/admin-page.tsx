@@ -109,8 +109,6 @@ function MetricsChart({ timeseries }: { timeseries: ScreenMetrics['timeseries'] 
   );
 }
 
-// Internal-only screen settings, stored in the config's adminSettings. The
-// screen's own editor never shows these and carries them through on publish.
 function AdminSettingsPanel({ shortcode }: { shortcode: string }) {
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
   const [selected, setSelected] = useState<string[] | null>(null);
@@ -143,8 +141,7 @@ function AdminSettingsPanel({ shortcode }: { shortcode: string }) {
     setStatus('saving');
     setMessage('');
     try {
-      // Re-read the latest config right before writing, so a publish that
-      // landed since this panel opened isn't overwritten.
+      // Re-read so a publish since this panel opened isn't overwritten.
       const r = await fetch(`${backendUrl}/config/${shortcode}`, { cache: 'no-store' });
       if (!r.ok) throw new Error(`Could not load config (${r.status})`);
       const config = await r.json();

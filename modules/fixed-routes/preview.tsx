@@ -44,7 +44,55 @@ import { useGeneralStore } from "@/stores/general";
 import { HelpCircle, ChevronRight, Plus } from "lucide-react";
 import { useResScale } from "@/hooks/useResScale";
 import { usePathname } from "next/navigation";
-import React, { useMemo } from "react";
+import React, { useMemo, useLayoutEffect, useRef } from "react";
+
+const FIT_MIN_SCALE = 0.6;
+const FIT_STEP = 0.05;
+
+function FitHeadsign({ text, fontSize, className }: { text: string; fontSize: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.webkitLineClamp = "2";
+      for (let scale = 1; scale >= FIT_MIN_SCALE - 1e-9; scale -= FIT_STEP) {
+        el.style.fontSize = `calc(${fontSize} * ${scale.toFixed(2)})`;
+        if (el.scrollHeight <= el.clientHeight + 1) return;
+      }
+      el.style.webkitLineClamp = "3";
+    };
+    fit();
+    const parent = el.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    let lastWidth = parent.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (parent.clientWidth === lastWidth) return;
+      lastWidth = parent.clientWidth;
+      fit();
+    });
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [text, fontSize]);
+
+  return (
+    <span
+      ref={ref}
+      className={className}
+      style={{
+        fontSize,
+        flex: "0 1 auto",
+        display: "-webkit-box",
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+        overflowWrap: "anywhere",
+      }}
+    >
+      {text}
+    </span>
+  );
+}
 import { useFitText } from "@/hooks/useFitText";
 import Footer from "@/components/shared-components/footer";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
@@ -183,6 +231,39 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
       </span>
     );
   };
+
+  const renderDestinationCell = (
+    item: any,
+    opts: { fontSize: string; tagFontSize: string; bold?: boolean; badgeFontSize: string; badgePadding: string },
+  ) => (
+    <div
+      className="flex-1 min-w-0 flex flex-col items-start justify-center"
+      style={{ paddingRight: `calc(${opts.fontSize} * 0.75)` }}
+    >
+      <div className="w-full min-w-0 flex items-center">
+        <FitHeadsign
+          className={`min-w-0 leading-snug ${opts.bold ? "font-medium" : ""}`}
+          fontSize={opts.fontSize}
+          text={applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
+        />
+        {renderStopTag(item, opts.tagFontSize)}
+      </div>
+      <div
+        className="rounded font-bold truncate"
+        style={{
+          marginTop: "0.35em",
+          padding: opts.badgePadding,
+          fontSize: opts.badgeFontSize,
+          lineHeight: 1.2,
+          maxWidth: "100%",
+          color: `#${item.routeTextColor}`,
+          backgroundColor: `#${item.routeColor}`,
+        }}
+      >
+        {badgeLabel(item.routeShortName, item.routeId, item.routeLongName)}
+      </div>
+    </div>
+  );
 
   // Build a merged alias map: headsignFilter (lowercase) → alias display name
   const headsignAliasMap = useMemo(() => {
@@ -661,31 +742,13 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                               padding: `${description ? "10px" : "12px"}`,
                             }}
                           >
-                            <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
-                              <span
-                                className="min-w-0 block break-words leading-snug"
-                                style={{
-                                  fontSize: `${12 * contentSizeMultiplier}px`,
-                                }}
-                              >
-                                {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
-                              </span>
-                              {renderStopTag(item, `${12 * contentSizeMultiplier}px`)}
-                            </div>
-                            <div
-                              className="rounded font-bold text-center flex-shrink-0"
-                              style={{
-                                padding: "0.2em 0.4em",
-                                fontSize: `${10 * contentSizeMultiplier}px`,
-                                color: `#${item.routeTextColor}`,
-                                backgroundColor: `#${item.routeColor}`,
-                                whiteSpace: "nowrap",
-                                minWidth: `${36 * contentSizeMultiplier}px`,
-                                margin: "0 6px",
-                              }}
-                            >
-                              {badgeLabel(item.routeShortName, item.routeId, item.routeLongName)}
-                            </div>
+                            {renderDestinationCell(item, {
+                              fontSize: `${12 * contentSizeMultiplier}px`,
+                              tagFontSize: `${12 * contentSizeMultiplier}px`,
+                              bold: false,
+                              badgeFontSize: `${10 * contentSizeMultiplier}px`,
+                              badgePadding: "0.2em 0.4em",
+                            })}
                             <div className="flex items-center gap-2 flex-shrink-0">
                               <div
                                 className="text-right flex-shrink-0"
@@ -747,33 +810,13 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                               padding: `calc(1*var(--cqmin)) calc(1.5*var(--cqw))`,
                             }}
                           >
-                            <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
-                              <span
-                                className="min-w-0 font-medium block truncate leading-snug"
-                                style={{
-                                  fontSize: `calc(${
-                                    2.5 * contentSizeMultiplier
-                                  }*var(--cqmin))`,
-                                }}
-                              >
-                                {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
-                              </span>
-                              {renderStopTag(item, `${2.5 * contentSizeMultiplier}cqmin`)}
-                            </div>
-                            <div
-                              className="rounded font-bold text-center flex-shrink-0"
-                              style={{
-                                padding: "0.3em 0.6em",
-                                fontSize: `calc(${2 * contentSizeMultiplier}*var(--cqmin))`,
-                                color: `#${item.routeTextColor}`,
-                                backgroundColor: `#${item.routeColor}`,
-                                whiteSpace: "nowrap",
-                                minWidth: "3em",
-                                margin: "0 calc(1*var(--cqmin))",
-                              }}
-                            >
-                              {badgeLabel(item.routeShortName, item.routeId, item.routeLongName)}
-                            </div>
+                            {renderDestinationCell(item, {
+                              fontSize: `calc(${2.5 * contentSizeMultiplier}*var(--cqmin))`,
+                              tagFontSize: `${2.5 * contentSizeMultiplier}cqmin`,
+                              bold: true,
+                              badgeFontSize: `calc(${2 * contentSizeMultiplier}*var(--cqmin))`,
+                              badgePadding: "0.3em 0.6em",
+                            })}
                             <div
                               className="flex items-center flex-shrink-0"
                               style={{ gap: "calc(1*var(--cqmin))" }}
@@ -843,30 +886,13 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                           color: tableTextColor,
                         }}
                       >
-                        <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
-                          <span
-                            className="min-w-0 font-medium block break-words leading-snug"
-                            style={{
-                              fontSize: `${14 * contentSizeMultiplier}px`,
-                            }}
-                          >
-                            {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
-                          </span>
-                          {renderStopTag(item, `${14 * contentSizeMultiplier}px`)}
-                        </div>
-                        <div
-                          className="rounded font-bold flex-shrink-0"
-                          style={{
-                            padding: "0.3em 0.6em",
-                            fontSize: `${12 * contentSizeMultiplier}px`,
-                            whiteSpace: "nowrap",
-                            color: `#${item.routeTextColor}`,
-                            backgroundColor: `#${item.routeColor}`,
-                            margin: "0 8px",
-                          }}
-                        >
-                          {badgeLabel(item.routeShortName, item.routeId, item.routeLongName)}
-                        </div>
+                        {renderDestinationCell(item, {
+                          fontSize: `${14 * contentSizeMultiplier}px`,
+                          tagFontSize: `${14 * contentSizeMultiplier}px`,
+                          bold: true,
+                          badgeFontSize: `${12 * contentSizeMultiplier}px`,
+                          badgePadding: "0.3em 0.6em",
+                        })}
                         <div className="flex items-center gap-4">
                           <div
                             className="font-medium flex-shrink-0 overflow-hidden"
@@ -940,34 +966,13 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                           padding: `calc(1*var(--cqmin)) calc(1.5*var(--cqw))`,
                         }}
                       >
-                        {/* Destination */}
-                        <div className={`flex-1 min-w-0 ${tagStops ? "flex items-center" : ""}`}>
-                          <span
-                            className="min-w-0 font-medium block truncate leading-snug"
-                            style={{
-                              fontSize: `calc(${
-                                3 * contentSizeMultiplier
-                              }*var(--cqmin))`,
-                            }}
-                          >
-                            {applyAlias(routeDestination(item.destination, item.routeShortName, item.routeId), routeLabel(item.routeShortName, item.routeId))}
-                          </span>
-                          {renderStopTag(item, `${3 * contentSizeMultiplier}cqmin`)}
-                        </div>
-
-                        <div
-                          className="rounded font-bold flex-shrink-0"
-                          style={{
-                            padding: "0.3em 0.4em",
-                            fontSize: `calc(${2.5 * contentSizeMultiplier}*var(--cqmin))`,
-                            whiteSpace: "nowrap",
-                            color: `#${item.routeTextColor}`,
-                            backgroundColor: `#${item.routeColor}`,
-                            margin: "0 calc(1*var(--cqmin))",
-                          }}
-                        >
-                          {badgeLabel(item.routeShortName, item.routeId, item.routeLongName)}
-                        </div>
+                        {renderDestinationCell(item, {
+                          fontSize: `calc(${3 * contentSizeMultiplier}*var(--cqmin))`,
+                          tagFontSize: `${3 * contentSizeMultiplier}cqmin`,
+                          bold: true,
+                          badgeFontSize: `calc(${2.5 * contentSizeMultiplier}*var(--cqmin))`,
+                          badgePadding: "0.3em 0.4em",
+                        })}
                         {/* Right-side columns — em widths track font size so nothing ever clips */}
                         <div
                           className="flex items-center flex-shrink-0"

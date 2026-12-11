@@ -569,7 +569,6 @@ export default function EditorPage() {
         const { setPublishPassword, setIsTempPassword, setAdminSettings } = useGeneralStore.getState();
         setPublishPassword(data.publishPassword || '');
         setIsTempPassword(data.isTempPassword === true);
-        // An admin may have changed these since this browser last loaded the screen.
         setAdminSettings(data.adminSettings && typeof data.adminSettings === 'object' ? data.adminSettings : undefined);
       })
       .catch(() => {});

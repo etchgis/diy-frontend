@@ -2,11 +2,14 @@ import { usePathname } from "next/navigation";
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
 import { useFooterStore } from "@/stores/footer";
 import { useGeneralStore } from "@/stores/general";
-import React, { useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect } from "react";
 import { useResScale } from "@/hooks/useResScale";
 import { useFitText } from "@/hooks/useFitText";
 
-export default function Footer({ previewMode = false }: { previewMode?: boolean }) {
+export const HideSlideFootersContext = createContext(false);
+
+export default function Footer({ previewMode = false, height }: { previewMode?: boolean; height?: number }) {
+  const hidden = useContext(HideSlideFootersContext) && height == null;
   const pathname = usePathname();
   const isEditor = pathname.includes("/editor") && !previewMode;
 
@@ -25,7 +28,7 @@ export default function Footer({ previewMode = false }: { previewMode?: boolean 
 
   const resolution = useGeneralStore((state) => state.resolution);
   const resScale = useResScale(resolution);
-  const footerHeight = isEditor ? 50 : footerBaseHeight * resScale;
+  const footerHeight = height ?? (isEditor ? 50 : footerBaseHeight * resScale);
 
   const [currentTime, setCurrentTime] = useState("");
 
@@ -84,6 +87,8 @@ export default function Footer({ previewMode = false }: { previewMode?: boolean 
     }
     return null;
   };
+
+  if (hidden) return null;
 
   return (
     <div

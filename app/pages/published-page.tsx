@@ -35,6 +35,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { SlideErrorBoundary } from '@/components/slide-error-boundary';
+import Footer, { HideSlideFootersContext } from '@/components/shared-components/footer';
 import { withMapSupport } from '@/components/map-slide-gate';
 
 // Map slides load on demand, and only on displays that can draw maps; others show a notice instead.
@@ -149,10 +150,8 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [screens] = useState<any[]>([]);
-  const [viewportSize, setViewportSize] = useState(() => {
-    if (typeof window === 'undefined') return { w: 0, h: 0 };
-    return { w: window.innerWidth, h: window.innerHeight };
-  });
+  // Measured after mount so the first render matches the server's.
+  const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const versionPollRef = useRef<NodeJS.Timeout | null>(null);
   const deployedBuildId = useRef<string | null>(null);
@@ -239,6 +238,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
 
   useEffect(() => {
     const update = () => setViewportSize({ w: window.innerWidth, h: window.innerHeight });
+    update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
@@ -855,11 +855,11 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
       case 'weather':
         return <WeatherPreview slideId={slideId} />;
       case 'citibike':
-        return <CitibikePreview slideId={slideId} />;
+        return <CitibikePreview slideId={slideId} interactive={!isTvMode && isMobilePortrait} />;
       case 'transit-routes':
         return <TransitRoutesPreview slideId={slideId} noMapScroll={!isTvMode}/>;
       case 'route-times':
-        return <RouteTimesPreview slideId={slideId} />;
+        return <RouteTimesPreview slideId={slideId} interactive={!isTvMode && isMobilePortrait} />;
       case 'traffic-corridor':
         return <TrafficCorridorPreview slideId={slideId} />;
       case 'traffic-congestion':
@@ -876,6 +876,33 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
   const effectiveLW = isResponsive && isMobilePortrait ? 1080 : logicalW;
   const effectiveLH = isResponsive && isMobilePortrait ? 1920 : logicalH;
   const effectiveIsResponsive = isResponsive && !isMobilePortrait;
+
+  // Phones always get portrait slides; the screen's resolution is for the TV.
+  if (!isTvMode && isMobilePortrait) {
+    const showPageFooter = slides.some((s: any) =>
+      orgSlideMap[s.id] ? (orgSlideOverrides[s.id]?.showFooter ?? true) : (s.showFooter ?? true)
+    );
+    return (
+      <div className="w-full min-h-screen bg-black" style={fontFamilyStyle}>
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center w-full h-screen bg-white">
+            <h1 className="text-2xl font-bold">Loading slides...</h1>
+          </div>
+        ) : (
+          <>
+            <HideSlideFootersContext.Provider value={true}>
+              {slides.map((slide: any) => (
+                <ResolutionFrame key={slide.id} fit="width" logicalW={1080} logicalH={1920} fontFamilyStyle={fontFamilyStyle}>
+                  {renderSlidePreview(slide.type, slide.id)}
+                </ResolutionFrame>
+              ))}
+            </HideSlideFootersContext.Provider>
+            {showPageFooter && <Footer height={44} />}
+          </>
+        )}
+      </div>
+    );
+  }
 
   // Scrollable mode - show all slides vertically
   if (!isTvMode) {

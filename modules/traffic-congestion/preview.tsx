@@ -15,11 +15,9 @@ import { resolveCongestionVenues } from "./venues";
 const CONGESTION_ORG = 'nysdot';
 const CONGESTION_SLUG = 'congestion-ny';
 
-// Image size requested from astrostation. The venue overlay uses the same
-// numbers so its outline lands where the map draws the venue.
 const MAP_W = 2048;
 const MAP_H = 1152;
-// The template's own camera when no lat/lon is sent.
+// Template's camera when no lat/lon is sent.
 const DEFAULT_VIEW = { lat: 40.72, lon: -73.94, zoom: 10 };
 
 const MOCK_LEGEND = [
@@ -55,7 +53,6 @@ export default function TrafficCongestionPreview({
   const contentTextSize = useTrafficCongestionStore((state) => state.slides[slideId]?.contentTextSize || 5);
 
   const coordinates = useGeneralStore((state) => state.coordinates);
-  // Highlighted venues are an admin-only screen setting (see ./venues.ts).
   const venueIds = useGeneralStore((state) => state.adminSettings?.congestionVenues);
   const venues = useMemo(() => resolveCongestionVenues(venueIds), [venueIds]);
   const defaultFontFamily = useGeneralStore((state) => state.defaultFontFamily);

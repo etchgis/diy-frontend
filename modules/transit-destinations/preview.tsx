@@ -2,8 +2,9 @@ import { useTransitDestinationsStore } from "./store";
 import { useGeneralStore } from "@/stores/general";
 import { formatDuration, formatTime } from "@/utils/formats";
 import { usePathname } from "next/navigation";
-import { use, useEffect } from "react";
+import { use, useEffect, type CSSProperties } from "react";
 import Footer from "@/components/shared-components/footer";
+import { useFrameSize } from "@/components/resolution-frame";
 
 export default function TransitDestinationPreview({
   slideId,
@@ -14,6 +15,8 @@ export default function TransitDestinationPreview({
 }) {
   const pathname = usePathname();
   const isEditor = pathname.includes("/editor");
+  const frame = useFrameSize();
+  const portrait = !isEditor && !!frame && frame.h > frame.w;
   const backgroundColor = useTransitDestinationsStore(
     (state) => state.slides[slideId]?.backgroundColor || "#192F51"
   );
@@ -213,15 +216,234 @@ export default function TransitDestinationPreview({
     return "text-[calc(3*var(--cqmin))]";
   };
 
+  const renderLegs = (legs: any[]) =>
+    legs && legs.length > 0
+      ? legs.map((leg: any, legIndex: number) => {
+          if (leg.mode === "WALK" && leg.duration <= 240)
+            return null;
+
+          const visibleLegs = legs.filter(
+            (l: any) =>
+              !(l.mode === "WALK" && l.duration <= 240)
+          );
+          const hasMany = visibleLegs.length > 3;
+          const currentVisibleIndex = visibleLegs.findIndex(
+            (l: any) => l === leg
+          );
+          const isLastVisibleLeg =
+            currentVisibleIndex === visibleLegs.length - 1;
+
+          return (
+            <div
+              className="flex items-center gap-1"
+              key={legIndex}
+            >
+              <div
+                className={
+                  hasMany
+                    ? "all-leg-content"
+                    : "all-leg-content"
+                }
+              >
+                <div
+                  className={
+                    hasMany
+                      ? "flex flex-col items-center gap-0.5"
+                      : "flex items-center gap-1"
+                  }
+                >
+                  {leg.mode === "WALK" ? (
+                    <img
+                      className="leg-icon"
+                      src="/images/walking-man.png"
+                      style={getIconSizeForManyLegs(hasMany)}
+                      alt=""
+                    />
+                  ) : leg.mode == "LIGHT RAIL" ? (
+                    <div className="rail-leg flex items-center gap-0.5">
+                      <img
+                        className="leg-icon"
+                        src="/images/rail-icon.png"
+                        style={getIconSizeForManyLegs(
+                          hasMany
+                        )}
+                        alt=""
+                      />
+                      <div
+                        className={`rail-info rounded ${getBusPadding(
+                          hasMany
+                        )}`}
+                        style={{
+                          backgroundColor: leg.routeColor
+                            ? `#${leg.routeColor}`
+                            : "white",
+                        }}
+                      >
+                        <p
+                          className={`${getBusTextSize(
+                            hasMany
+                          )} leading-tight text-center`}
+                          style={{
+                            color: leg.routeTextColor
+                              ? `#${leg.routeTextColor}`
+                              : "black",
+                          }}
+                        >
+                          {formatRouteName(leg)}
+                        </p>
+                      </div>
+                    </div>
+                  ) : leg.mode === "SUBWAY" ? (
+                    <div className="rail-leg flex items-center gap-0.5">
+                      <img
+                        className="leg-icon"
+                        src="/images/subway-icon.png"
+                        style={getIconSizeForManyLegs(
+                          hasMany
+                        )}
+                        alt=""
+                      />
+                      <div
+                        className={`rail-info rounded ${getBusPadding(
+                          hasMany
+                        )}`}
+                        style={{
+                          backgroundColor: leg.routeColor
+                            ? `#${leg.routeColor}`
+                            : "white",
+                        }}
+                      >
+                        <p
+                          className={`${getBusTextSize(
+                            hasMany
+                          )} leading-tight text-center`}
+                          style={{
+                            color: leg.routeTextColor
+                              ? `#${leg.routeTextColor}`
+                              : "black",
+                          }}
+                        >
+                          {formatRouteName(leg)}
+                        </p>
+                      </div>
+                    </div>
+                  ) : leg.mode == "RAIL" ? (
+                    <div className="rail-leg flex items-center gap-0.5">
+                      <img
+                        className="train-icon"
+                        src={getRailIcon(leg.agencyId)}
+                        style={getIconSizeForManyLegs(
+                          hasMany,
+                          "RAIL"
+                        )}
+                        alt=""
+                      />
+                      <div
+                        className={`rail-info rounded ${getBusPadding(
+                          hasMany
+                        )}`}
+                        style={{
+                          backgroundColor: leg.routeColor
+                            ? `#${leg.routeColor}`
+                            : "white",
+                        }}
+                      >
+                        <p
+                          className={`${getBusTextSize(
+                            hasMany
+                          )} leading-tight text-center`}
+                          style={{
+                            color: leg.routeTextColor
+                              ? `#${leg.routeTextColor}`
+                              : "black",
+                          }}
+                        >
+                          {formatRailName(leg)}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                  : (
+                    <div className="bus-leg flex items-center gap-0.5">
+                      <img
+                        className="leg-icon"
+                        src="/images/bus-icon.png"
+                        style={getIconSizeForManyLegs(
+                          hasMany
+                        )}
+                        alt=""
+                      />
+                      <div
+                        className={`bus-info rounded ${getBusPadding(
+                          hasMany
+                        )}`}
+                        style={{
+                          backgroundColor: leg.routeColor
+                            ? `#${leg.routeColor}`
+                            : "white",
+                        }}
+                      >
+                        <p
+                          className={`${getBusTextSize(
+                            hasMany
+                          )} leading-tight text-center`}
+                          style={{
+                            color: leg.routeTextColor
+                              ? `#${leg.routeTextColor}`
+                              : "black",
+                          }}
+                        >
+                          {formatRouteName(leg)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <p
+                  className={`leg-duration mt-2 ${
+                    leg.mode === "WALK" ? "walk-duration" : ""
+                  } ${getDurationTextSize(
+                    hasMany
+                  )} leading-tight`}
+                >
+                  {leg.duration
+                    ? formatDuration(leg.duration)
+                    : "-"}
+                </p>
+              </div>
+              {!isLastVisibleLeg && (
+                <img
+                  src="/images/right-arrow.png"
+                  alt=""
+                  className="arrow-icon flex-shrink-0"
+                  style={{
+                    ...getArrowSize(hasMany),
+                    marginLeft: getArrowMargin(hasMany),
+                    display:
+                      mobileMode && hasMany
+                        ? "none"
+                        : "block",
+                  }}
+                />
+              )}
+            </div>
+          );
+        })
+      : "No transit option available";
+
   return (
     <div
       className={`w-full h-full flex flex-col text-white overflow-hidden relative ${
         mobileMode ? "mb-4" : "mb-6"
       }`}
-      style={{ backgroundColor, fontFamily: defaultFontFamily && defaultFontFamily !== 'System Default' ? defaultFontFamily : undefined }}
+      style={{
+        backgroundColor,
+        fontFamily: defaultFontFamily && defaultFontFamily !== 'System Default' ? defaultFontFamily : undefined,
+        ...(portrait && frame ? { "--cqmin": `${frame.w * 0.014}px` } as CSSProperties : {}),
+      }}
     >
       {/* Header - Fixed height */}
-      <div
+      {!portrait && <div
         className={`text-white flex-shrink-0 ${getHeaderStyles().className}`}
         style={{ backgroundColor, color: tableHeaderTextColor, fontSize: getHeaderStyles().fontSize }}
       >
@@ -238,7 +460,7 @@ export default function TransitDestinationPreview({
           <div>Arrival</div>
           <div>Travel</div>
         </div>
-      </div>
+      </div>}
 
       {/* Row Container - Flexible height */}
       <div className="flex-1 flex flex-col min-h-0">
@@ -276,6 +498,42 @@ export default function TransitDestinationPreview({
                 const travel = dest.travel || "-";
                 const legs = dest.legs && dest.legs.length > 0 ? dest.legs : [];
 
+                if (portrait) {
+                  return (
+                    <div
+                      key={index}
+                      className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden"
+                      style={{
+                        backgroundColor: index % 2 === 0 ? rowColor : alternateRowColor,
+                        color: index % 2 === 0 ? tableTextColor : alternateRowTextColor,
+                        padding: "calc(1*var(--cqmin)) calc(2*var(--cqmin))",
+                        gap: "calc(0.8*var(--cqmin))",
+                      }}
+                    >
+                      <div className="flex items-baseline justify-between" style={{ gap: "calc(2*var(--cqmin))" }}>
+                        <span
+                          className="font-semibold min-w-0 break-words"
+                          style={{ fontSize: `calc(${3.4 * contentSizeMultiplier}*var(--cqmin))`, lineHeight: 1.15 }}
+                        >
+                          {name}
+                        </span>
+                        <span
+                          className="font-semibold whitespace-nowrap flex-shrink-0"
+                          style={{ fontSize: `calc(${3 * contentSizeMultiplier}*var(--cqmin))` }}
+                        >
+                          {travel}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center" style={{ gap: "calc(0.6*var(--cqmin))" }}>
+                        {renderLegs(legs)}
+                      </div>
+                      <div style={{ fontSize: `calc(${2.4 * contentSizeMultiplier}*var(--cqmin))`, opacity: 0.85 }}>
+                        Departs {departure} · Arrives {arrival}
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={index}
@@ -306,219 +564,7 @@ export default function TransitDestinationPreview({
                           : ""
                       }`}
                     >
-                      {legs && legs.length > 0
-                        ? legs.map((leg: any, legIndex: number) => {
-                            if (leg.mode === "WALK" && leg.duration <= 240)
-                              return null;
-
-                            const visibleLegs = legs.filter(
-                              (l: any) =>
-                                !(l.mode === "WALK" && l.duration <= 240)
-                            );
-                            const hasMany = visibleLegs.length > 3;
-                            const currentVisibleIndex = visibleLegs.findIndex(
-                              (l: any) => l === leg
-                            );
-                            const isLastVisibleLeg =
-                              currentVisibleIndex === visibleLegs.length - 1;
-
-                            return (
-                              <div
-                                className="flex items-center gap-1"
-                                key={legIndex}
-                              >
-                                <div
-                                  className={
-                                    hasMany
-                                      ? "all-leg-content"
-                                      : "all-leg-content"
-                                  }
-                                >
-                                  <div
-                                    className={
-                                      hasMany
-                                        ? "flex flex-col items-center gap-0.5"
-                                        : "flex items-center gap-1"
-                                    }
-                                  >
-                                    {leg.mode === "WALK" ? (
-                                      <img
-                                        className="leg-icon"
-                                        src="/images/walking-man.png"
-                                        style={getIconSizeForManyLegs(hasMany)}
-                                        alt=""
-                                      />
-                                    ) : leg.mode == "LIGHT RAIL" ? (
-                                      <div className="rail-leg flex items-center gap-0.5">
-                                        <img
-                                          className="leg-icon"
-                                          src="/images/rail-icon.png"
-                                          style={getIconSizeForManyLegs(
-                                            hasMany
-                                          )}
-                                          alt=""
-                                        />
-                                        <div
-                                          className={`rail-info rounded ${getBusPadding(
-                                            hasMany
-                                          )}`}
-                                          style={{
-                                            backgroundColor: leg.routeColor
-                                              ? `#${leg.routeColor}`
-                                              : "white",
-                                          }}
-                                        >
-                                          <p
-                                            className={`${getBusTextSize(
-                                              hasMany
-                                            )} leading-tight text-center`}
-                                            style={{
-                                              color: leg.routeTextColor
-                                                ? `#${leg.routeTextColor}`
-                                                : "black",
-                                            }}
-                                          >
-                                            {formatRouteName(leg)}
-                                          </p>
-                                        </div>
-                                      </div>
-                                    ) : leg.mode === "SUBWAY" ? (
-                                      <div className="rail-leg flex items-center gap-0.5">
-                                        <img
-                                          className="leg-icon"
-                                          src="/images/subway-icon.png"
-                                          style={getIconSizeForManyLegs(
-                                            hasMany
-                                          )}
-                                          alt=""
-                                        />
-                                        <div
-                                          className={`rail-info rounded ${getBusPadding(
-                                            hasMany
-                                          )}`}
-                                          style={{
-                                            backgroundColor: leg.routeColor
-                                              ? `#${leg.routeColor}`
-                                              : "white",
-                                          }}
-                                        >
-                                          <p
-                                            className={`${getBusTextSize(
-                                              hasMany
-                                            )} leading-tight text-center`}
-                                            style={{
-                                              color: leg.routeTextColor
-                                                ? `#${leg.routeTextColor}`
-                                                : "black",
-                                            }}
-                                          >
-                                            {formatRouteName(leg)}
-                                          </p>
-                                        </div>
-                                      </div>
-                                    ) : leg.mode == "RAIL" ? (
-                                      <div className="rail-leg flex items-center gap-0.5">
-                                        <img
-                                          className="train-icon"
-                                          src={getRailIcon(leg.agencyId)}
-                                          style={getIconSizeForManyLegs(
-                                            hasMany,
-                                            "RAIL"
-                                          )}
-                                          alt=""
-                                        />
-                                        <div
-                                          className={`rail-info rounded ${getBusPadding(
-                                            hasMany
-                                          )}`}
-                                          style={{
-                                            backgroundColor: leg.routeColor
-                                              ? `#${leg.routeColor}`
-                                              : "white",
-                                          }}
-                                        >
-                                          <p
-                                            className={`${getBusTextSize(
-                                              hasMany
-                                            )} leading-tight text-center`}
-                                            style={{
-                                              color: leg.routeTextColor
-                                                ? `#${leg.routeTextColor}`
-                                                : "black",
-                                            }}
-                                          >
-                                            {formatRailName(leg)}
-                                          </p>
-                                        </div>
-                                      </div>
-                                    )
-                                    : (
-                                      <div className="bus-leg flex items-center gap-0.5">
-                                        <img
-                                          className="leg-icon"
-                                          src="/images/bus-icon.png"
-                                          style={getIconSizeForManyLegs(
-                                            hasMany
-                                          )}
-                                          alt=""
-                                        />
-                                        <div
-                                          className={`bus-info rounded ${getBusPadding(
-                                            hasMany
-                                          )}`}
-                                          style={{
-                                            backgroundColor: leg.routeColor
-                                              ? `#${leg.routeColor}`
-                                              : "white",
-                                          }}
-                                        >
-                                          <p
-                                            className={`${getBusTextSize(
-                                              hasMany
-                                            )} leading-tight text-center`}
-                                            style={{
-                                              color: leg.routeTextColor
-                                                ? `#${leg.routeTextColor}`
-                                                : "black",
-                                            }}
-                                          >
-                                            {formatRouteName(leg)}
-                                          </p>
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                  <p
-                                    className={`leg-duration mt-2 ${
-                                      leg.mode === "WALK" ? "walk-duration" : ""
-                                    } ${getDurationTextSize(
-                                      hasMany
-                                    )} leading-tight`}
-                                  >
-                                    {leg.duration
-                                      ? formatDuration(leg.duration)
-                                      : "-"}
-                                  </p>
-                                </div>
-                                {!isLastVisibleLeg && (
-                                  <img
-                                    src="/images/right-arrow.png"
-                                    alt=""
-                                    className="arrow-icon flex-shrink-0"
-                                    style={{
-                                      ...getArrowSize(hasMany),
-                                      marginLeft: getArrowMargin(hasMany),
-                                      display:
-                                        mobileMode && hasMany
-                                          ? "none"
-                                          : "block",
-                                    }}
-                                  />
-                                )}
-                              </div>
-                            );
-                          })
-                        : "No transit option available"}
+                      {renderLegs(legs)}
                     </div>
                     <div className="truncate">{departure}</div>
                     <div className="truncate">{arrival}</div>

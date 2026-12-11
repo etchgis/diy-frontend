@@ -34,8 +34,7 @@ interface Slide {
   data?: any;
 }
 
-// Settings only the admin page changes. The editor never shows them; it only
-// carries them through on publish 
+// Set only from the admin page.
 export interface AdminSettings {
   congestionVenues?: string[];
 }

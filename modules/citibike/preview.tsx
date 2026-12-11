@@ -7,7 +7,8 @@ import { fetchAllStops } from "@/services/data-gathering/fetchAllStops";
 import { useResScale } from "@/hooks/useResScale";
 import { getMapAnnotations, type MapAnnotation } from "@/config/mapAnnotations";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFrameSize } from "@/components/resolution-frame";
 import Footer from "@/components/shared-components/footer";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
 import mapboxgl from "mapbox-gl";
@@ -17,6 +18,10 @@ mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_KEY as string;
 if (typeof window !== 'undefined') mapboxgl.prewarm();
 
 const EMPTY_STATIONS: RentalStation[] = [];
+const PORTRAIT_TEXT_SCALE = 2.2;
+const PORTRAIT_CONTROL_ZOOM = 2.75;
+
+const stationKey = (providerId: string, stationId: string) => `${providerId}-${stationId}`;
 const EMPTY_PROVIDER_DATA: Record<string, RentalStation[]> = {};
 
 function resolveProviders(slide: any): GbfsProvider[] {
@@ -29,13 +34,19 @@ function resolveProviders(slide: any): GbfsProvider[] {
 export default function CitibikePreview({
   slideId,
   previewMode = false,
+  interactive = false,
 }: {
   slideId: string;
   previewMode?: boolean;
+  interactive?: boolean;
 }) {
   const pathname = usePathname();
   const isEditor = pathname.includes("/editor") && !previewMode;
   const hasFetched = useRef(false);
+  const frame = useFrameSize();
+  const portrait = !isEditor && !!frame && frame.h > frame.w;
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const stationMarkersRef = useRef<Map<string, HTMLElement>>(new Map());
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -123,13 +134,20 @@ export default function CitibikePreview({
         "top-right"
       );
 
-      map.dragPan.disable();
       map.scrollZoom.disable();
       map.boxZoom.disable();
       map.dragRotate.disable();
       map.keyboard.disable();
-      map.doubleClickZoom.disable();
-      map.touchZoomRotate.disable();
+      if (interactive) {
+        map.touchZoomRotate.disableRotation();
+        map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-left");
+        const controls = container.querySelector<HTMLElement>(".mapboxgl-ctrl-top-left");
+        if (controls) controls.style.zoom = String(PORTRAIT_CONTROL_ZOOM);
+      } else {
+        map.dragPan.disable();
+        map.doubleClickZoom.disable();
+        map.touchZoomRotate.disable();
+      }
 
       map.on("load", () => {
         if (destroyed) { map.remove(); return; }
@@ -169,7 +187,7 @@ export default function CitibikePreview({
       mapRef.current = null;
       isMapLoadedRef.current = false;
     };
-  }, [coordinates]);
+  }, [coordinates, interactive]);
 
   useEffect(() => {
     if (isMapLoadedRef.current) addMarkers();
@@ -212,6 +230,7 @@ export default function CitibikePreview({
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
+    stationMarkersRef.current.clear();
 
     const originEl = document.createElement("div");
     originEl.style.cssText = `
@@ -227,7 +246,7 @@ export default function CitibikePreview({
         .addTo(mapRef.current)
     );
 
-    const scale = isEditor ? 1 : Math.max(resScale * 1.25, 1.1);
+    const scale = isEditor ? 1 : portrait ? 1.6 : Math.max(resScale * 1.25, 1.1);
 
     for (const provider of selectedProviders) {
       const stations = providerData[provider.id] ?? [];
@@ -270,6 +289,7 @@ export default function CitibikePreview({
           `;
           el.textContent = String(totalBikes);
         }
+        stationMarkersRef.current.set(stationKey(provider.id, station.stationId), el);
 
         markersRef.current.push(
           new mapboxgl.Marker({ element: el, anchor: "center" })
@@ -407,7 +427,7 @@ export default function CitibikePreview({
         }
       }
 
-      const scale = isEditor ? 1 : Math.max(resScale, 1);
+      const scale = isEditor ? 1 : portrait ? 1.8 : Math.max(resScale, 1);
       const bulletSize = Math.round(22 * scale);
       const bulletFont = Math.round(12 * scale);
       const gap = Math.round(3 * scale);
@@ -481,6 +501,20 @@ export default function CitibikePreview({
     }
   }
 
+  function focusStation(station: TaggedStation) {
+    const map = mapRef.current;
+    if (!map) return;
+    const key = stationKey(station.provider.id, station.stationId);
+    setSelectedKey(key);
+    map.flyTo({ center: [station.lon, station.lat], zoom: 17, duration: 800 });
+    stationMarkersRef.current.forEach((el, k) => {
+      el.style.outline = k === key ? "6px solid #2563eb" : "";
+      if (el.parentElement) el.parentElement.style.zIndex = k === key ? "30" : "";
+    });
+    const panel = mapContainerRef.current?.parentElement;
+    if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   addMarkersRef.current = addMarkers;
   addTransitStopMarkersRef.current = addTransitStopMarkers;
 
@@ -526,8 +560,11 @@ export default function CitibikePreview({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 flex">
-        <div className="flex-1 relative" style={{ width: "75%" }}>
+      <div className={`flex-1 min-h-0 flex ${portrait ? "flex-col" : ""}`}>
+        <div
+          className={portrait ? "relative z-0 flex-shrink-0 h-[40%] overflow-hidden" : "flex-1 relative"}
+          style={portrait ? { clipPath: "inset(0)", isolation: "isolate" } : { width: "75%" }}
+        >
           {dataError ? (
             <div className="w-full h-full flex items-center justify-center">
               <p style={{
@@ -542,13 +579,16 @@ export default function CitibikePreview({
           )}
         </div>
 
-        <div className="overflow-y-auto" style={{ width: "25%", backgroundColor: "rgba(0,0,0,0.3)" }}>
+        <div
+          className={portrait ? "relative z-10 flex-1 min-h-0 overflow-y-auto" : "overflow-y-auto"}
+          style={{ width: portrait ? undefined : "25%", backgroundColor: "rgba(0,0,0,0.3)" }}
+        >
           {stationData.length === 0 && !dataError ? (
             <div
               className="p-3 text-center"
               style={{
                 opacity: 0.7,
-                fontSize: isEditor ? `${12.8 * contentSizeMultiplier}px` : `calc(${1.8 * contentSizeMultiplier}*var(--cqmin))`,
+                fontSize: isEditor ? `${12.8 * contentSizeMultiplier}px` : `calc(${1.8 * contentSizeMultiplier * (portrait ? PORTRAIT_TEXT_SCALE : 1)}*var(--cqmin))`,
               }}
             >
               {!coordinates ? "No location set" : !dataLoaded ? "Loading..." : "No vehicles found nearby. Try increasing the search radius."}
@@ -558,7 +598,9 @@ export default function CitibikePreview({
               selectedProviders={selectedProviders}
               providerData={providerData}
               isEditor={isEditor}
-              contentSizeMultiplier={contentSizeMultiplier}
+              contentSizeMultiplier={contentSizeMultiplier * (portrait ? PORTRAIT_TEXT_SCALE : 1)}
+              selectedKey={interactive ? selectedKey : null}
+              onSelect={interactive ? focusStation : undefined}
             />
           )}
         </div>
@@ -576,11 +618,15 @@ function MergedStationList({
   providerData,
   isEditor,
   contentSizeMultiplier,
+  selectedKey,
+  onSelect,
 }: {
   selectedProviders: GbfsProvider[];
   providerData: Record<string, RentalStation[]>;
   isEditor: boolean;
   contentSizeMultiplier: number;
+  selectedKey: string | null;
+  onSelect?: (station: TaggedStation) => void;
 }) {
   const nameSize = isEditor ? `${13 * contentSizeMultiplier}px` : `calc(${1.9 * contentSizeMultiplier}*var(--cqmin))`;
   const smallSize = isEditor ? `${11 * contentSizeMultiplier}px` : `calc(${1.6 * contentSizeMultiplier}*var(--cqmin))`;
@@ -594,7 +640,7 @@ function MergedStationList({
   merged.sort((a, b) => a.distance - b.distance);
 
   return (
-    <div className="p-2">
+    <div className={onSelect ? "py-2 px-10" : "p-2"}>
       {merged.map((station, i) => {
         const isBike = station.provider.vehicleType === 'bike';
         const total = station.vehiclesAvailable ?? station.bikesAvailable;
@@ -604,8 +650,12 @@ function MergedStationList({
         return (
           <div
             key={`${station.provider.id}-${station.stationId}-${i}`}
-            className="pb-2 mb-2"
-            style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}
+            className={`pb-2 mb-2 ${onSelect ? "cursor-pointer -mx-2 px-2 pt-2 rounded" : ""}`}
+            style={{
+              borderBottom: "1px solid rgba(255,255,255,0.1)",
+              backgroundColor: selectedKey === stationKey(station.provider.id, station.stationId) ? "rgba(255,255,255,0.12)" : undefined,
+            }}
+            onClick={onSelect ? () => onSelect(station) : undefined}
           >
             <div className="flex items-start justify-between gap-1">
               <div className="flex-1 min-w-0">
