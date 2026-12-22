@@ -35,6 +35,7 @@ export default function LandingPage() {
 
   const setShortcode = useGeneralStore((state) => state.setShortcode);
   const setPublishPassword = useGeneralStore((state) => state.setPublishPassword);
+  const setPasswordOnServer = useGeneralStore((state) => state.setPasswordOnServer);
 
   useEffect(() => {
     const current = JSON.parse(localStorage.getItem('general-store') || '{}');
@@ -141,6 +142,7 @@ export default function LandingPage() {
 
     setUrl('');
     setPublishPassword('');
+    setPasswordOnServer(false);
     const shortcode = generateShortcode()
     existsingCheck(shortcode).then((data) => {
       if (data.exists) {
@@ -184,6 +186,7 @@ export default function LandingPage() {
       setShortcode(newShortcode);
       setUrl('');
       setPublishPassword('');
+      setPasswordOnServer(false);
 
       router.push('/editor');
     } catch {

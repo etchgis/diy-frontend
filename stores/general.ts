@@ -55,6 +55,7 @@ interface Store {
   firstPublish?: boolean;
   publishPassword?: string;
   isTempPassword?: boolean;
+  passwordOnServer?: boolean;
   coordinates?: {
     lat: number;
     lng: number;
@@ -91,6 +92,7 @@ interface Store {
   setFirstPublish: (firstPublish: boolean) => void;
   setPublishPassword: (publishPassword: string) => void;
   setIsTempPassword: (isTempPassword: boolean) => void;
+  setPasswordOnServer: (passwordOnServer: boolean) => void;
   setDefaultBackgroundColor: (color: string) => void;
   setDefaultTitleColor: (color: string) => void;
   setDefaultTextColor: (color: string) => void;
@@ -180,6 +182,9 @@ export const useGeneralStore = create<Store>()(
       })),
       setIsTempPassword: (isTempPassword) => set(() => ({
         isTempPassword,
+      })),
+      setPasswordOnServer: (passwordOnServer) => set(() => ({
+        passwordOnServer,
       })),
       setDefaultBackgroundColor: (color) => set(() => ({
         defaultBackgroundColor: color,

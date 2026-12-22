@@ -1,3 +1,4 @@
+import { publishAuthorization } from '@/services/publishPassword';
 import { useFixedRouteStore } from '@/modules/fixed-routes/store';
 import { useTransitDestinationsStore } from '@/modules/transit-destinations/store';
 import { useGeneralStore } from '@/stores/general';
@@ -684,7 +685,7 @@ async function withPublishedAdminSettings(json: any, backendUrl: string) {
   }
 }
 
-export async function sendPublishPayload(json: any) {
+export async function sendPublishPayload(json: any, password = '') {
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
   if (!backendUrl) throw new Error('Missing backend URL');
 
@@ -693,18 +694,16 @@ export async function sendPublishPayload(json: any) {
   console.log(`[PUBLISH] payload size: ${(body.length / 1024).toFixed(1)} KB`);
   const response = await fetch(`${backendUrl}/upload/${json.shortcode}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...publishAuthorization(password) },
     body,
   });
 
   if (!response.ok) {
     const body = await response.text().catch(() => '(unreadable)');
+    let answer: any = null;
+    try { answer = JSON.parse(body); } catch { }
+    if (answer?.code) throw new Error(answer.error);
     throw new Error(`Failed to publish: ${response.status} ${response.statusText} — ${body}`);
   }
   return response.json();
-}
-
-export async function publish() {
-  const json = buildPublishPayload();
-  return sendPublishPayload(json);
 }

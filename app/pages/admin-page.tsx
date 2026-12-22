@@ -153,7 +153,7 @@ function AdminSettingsPanel({ shortcode }: { shortcode: string }) {
 
       const w = await fetch(`${backendUrl}/upload/${shortcode}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem(SESSION_KEY) ?? ''}` },
         body: JSON.stringify(next),
       });
       if (!w.ok) throw new Error(`Save failed (${w.status})`);
@@ -434,6 +434,7 @@ export default function AdminPage() {
         body: JSON.stringify({ password }),
       });
 
+      if (response.status === 429) { setError('Too many wrong passwords. Please wait 10 minutes and try again.'); return; }
       if (!response.ok) { setError('Invalid password'); return; }
 
       const data = await response.json();
