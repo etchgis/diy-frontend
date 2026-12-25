@@ -18,7 +18,7 @@ function shown(now, date, board, arrive, timezone = 'America/New_York') {
       legs: [{ type: 'transit', route: { shortName: 'Train', mode: 'RAIL', type: 2 }, boardTime: at(board), alightTime: at(arrive), stops: [] }],
     }],
   }, [{ name: 'New York', coordinates: { lat: 0, lng: 0 } }], new Date(now));
-  return [trip.departure, trip.arrival].map((text) => text.replace(/\u00a0/g, ' '));
+  return [trip.departure, trip.arrival];
 }
 
 test('a trip today shows no day', () => {
@@ -48,7 +48,7 @@ test('today is the day in the time zone of the agency', () => {
 
 test('the backup planner shows the day by the same rule', () => {
   const now = new Date(2026, 11, 31, 23, 0);
-  const text = (...time) => formatTimeWithDay(new Date(...time).getTime(), now).replace(/\u00a0/g, ' ');
+  const text = (...time) => formatTimeWithDay(new Date(...time).getTime(), now);
   assert.equal(text(2026, 11, 31, 23, 30), '11:30 PM');
   assert.equal(text(2027, 0, 1, 5, 0), 'Fri 5:00 AM');
 });

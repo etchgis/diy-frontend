@@ -172,8 +172,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
  * serviceDate is YYYYMMDD. Seconds count from its midnight and can go past 24 hours.
  */
 function formatTripTime(seconds: number, serviceDate: string, timeZone: string, now: Date): string {
-  // The no-break space keeps "5:00 AM" together when a narrow column wraps after the weekday
-  const time = formatSecondsAsTime(seconds).replace(' ', '\u00a0');
+  const time = formatSecondsAsTime(seconds);
   const [year, month, day] = [serviceDate.slice(0, 4), serviceDate.slice(4, 6), serviceDate.slice(6, 8)].map(Number);
   const tripDay = new Date(Date.UTC(year, month - 1, day + Math.floor(seconds / 86400)));
   if (Number.isNaN(tripDay.getTime())) return time;
