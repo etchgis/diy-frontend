@@ -29,6 +29,16 @@ test('a trip that leaves tomorrow shows the day on both times', () => {
   assert.deepEqual(shown('2026-12-24T20:15:00-05:00', '20261224', '29:00', '31:40'), ['Fri 5:00 AM', 'Fri 7:40 AM']);
 });
 
+test('an afternoon trip tomorrow shows the day when today has no trips left', () => {
+  assert.deepEqual(shown('2026-12-25T14:00:00-05:00', '20261225', '38:30', '39:10'), ['Sat 2:30 PM', 'Sat 3:10 PM']);
+});
+
+test('without a usable service date only the time is shown', () => {
+  for (const date of [undefined, '', '2026-12-24', '20261']) {
+    assert.deepEqual(shown('2026-12-24T20:15:00-05:00', date, '29:00', '31:40'), ['5:00 AM', '7:40 AM']);
+  }
+});
+
 test('a trip that leaves tonight and arrives after midnight shows the day on the arrival only', () => {
   assert.deepEqual(shown('2026-12-24T22:15:00-05:00', '20261224', '23:10', '25:05'), ['11:10 PM', 'Fri 1:05 AM']);
 });

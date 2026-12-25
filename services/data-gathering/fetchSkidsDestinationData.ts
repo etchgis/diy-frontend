@@ -169,13 +169,14 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /**
  * Time of a trip as shown on a screen, for example "9:00 PM". The weekday comes first when the
  * time falls on another date than today in the agency's time zone, for example "Fri 5:00 AM".
- * serviceDate is YYYYMMDD. Seconds count from its midnight and can go past 24 hours.
+ * serviceDate is YYYYMMDD; without one, only the time is shown. Seconds count from its midnight
+ * and can go past 24 hours.
  */
 function formatTripTime(seconds: number, serviceDate: string, timeZone: string, now: Date): string {
   const time = formatSecondsAsTime(seconds);
+  if (!/^\d{8}$/.test(serviceDate)) return time;
   const [year, month, day] = [serviceDate.slice(0, 4), serviceDate.slice(4, 6), serviceDate.slice(6, 8)].map(Number);
   const tripDay = new Date(Date.UTC(year, month - 1, day + Math.floor(seconds / 86400)));
-  if (Number.isNaN(tripDay.getTime())) return time;
   const todayParts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   const part = (type: string) => todayParts.find((p) => p.type === type)?.value;
   const today = `${part('year')}-${part('month')}-${part('day')}`;
