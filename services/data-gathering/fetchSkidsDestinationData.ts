@@ -235,6 +235,19 @@ function formatDurationSeconds(durationInSeconds: number): string {
 }
 
 /**
+ * Arrival at the destination in seconds, for a trip with a ride: the end of the last ride plus the
+ * walk after it. Undefined for a trip without a ride.
+ */
+function arrivalAfterLastRide(legs: SkidsLeg[]): number | undefined {
+  let arrival: number | undefined;
+  for (const leg of legs) {
+    if (leg.type === 'transit') arrival = leg.alightTime;
+    else if (arrival != null) arrival += leg.duration;
+  }
+  return arrival;
+}
+
+/**
  * Transform a raw itinerary into a TransformedItinerary.
  */
 function transformItinerary(
@@ -274,8 +287,11 @@ function transformItinerary(
   const firstTransitRaw = rawLegs.find((l) => l.type === 'transit') as SkidsTransitLeg | undefined;
   const departureSeconds = firstTransitRaw?.boardTime ?? (arrivalTime != null && duration != null ? arrivalTime - duration : undefined);
   const departure = departureSeconds != null ? formatTime(departureSeconds) : null;
-  const arrival = arrivalTime != null ? formatTime(arrivalTime) : null;
-  const travel = duration != null ? formatDurationSeconds(duration) : null;
+  // The arrival time and duration from Skids end at the last stop, so the walk from there is added here.
+  const arrivalSeconds = arrivalAfterLastRide(rawLegs) ?? arrivalTime;
+  const travelSeconds = firstTransitRaw && arrivalSeconds != null ? arrivalSeconds - firstTransitRaw.boardTime : duration;
+  const arrival = arrivalSeconds != null ? formatTime(arrivalSeconds) : null;
+  const travel = travelSeconds != null ? formatDurationSeconds(travelSeconds) : null;
 
   return { routeSignature, route: routeStr || null, departure, arrival, travel, legs: displayLegs };
 }
