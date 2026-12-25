@@ -164,6 +164,25 @@ function formatSecondsAsTime(secondsSinceMidnight: number): string {
   return `${displayHours}:${displayMinutes} ${ampm}`;
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * Time of a trip as shown on a screen, for example "9:00 PM". The weekday comes first when the
+ * time falls on another date than today in the agency's time zone, for example "Fri 5:00 AM".
+ * serviceDate is YYYYMMDD. Seconds count from its midnight and can go past 24 hours.
+ */
+function formatTripTime(seconds: number, serviceDate: string, timeZone: string, now: Date): string {
+  // The no-break space keeps "5:00 AM" together when a narrow column wraps after the weekday
+  const time = formatSecondsAsTime(seconds).replace(' ', '\u00a0');
+  const [year, month, day] = [serviceDate.slice(0, 4), serviceDate.slice(4, 6), serviceDate.slice(6, 8)].map(Number);
+  const tripDay = new Date(Date.UTC(year, month - 1, day + Math.floor(seconds / 86400)));
+  if (Number.isNaN(tripDay.getTime())) return time;
+  const todayParts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: string) => todayParts.find((p) => p.type === type)?.value;
+  const today = `${part('year')}-${part('month')}-${part('day')}`;
+  return tripDay.toISOString().slice(0, 10) === today ? time : `${WEEKDAYS[tripDay.getUTCDay()]} ${time}`;
+}
+
 /**
  * Transform a Skids leg to the format expected by the UI
  */
@@ -222,6 +241,7 @@ function transformItinerary(
   rawLegs: SkidsLeg[],
   arrivalTime: number | undefined,
   duration: number | undefined,
+  formatTime: (seconds: number) => string,
 ): TransformedItinerary | null {
   const allLegs = rawLegs.map(transformLeg);
   const filteredLegs = allLegs.filter((l) => l.duration >= 60 && !(l.mode === 'WALK' && l.duration < 240));
@@ -253,8 +273,8 @@ function transformItinerary(
 
   const firstTransitRaw = rawLegs.find((l) => l.type === 'transit') as SkidsTransitLeg | undefined;
   const departureSeconds = firstTransitRaw?.boardTime ?? (arrivalTime != null && duration != null ? arrivalTime - duration : undefined);
-  const departure = departureSeconds != null ? formatSecondsAsTime(departureSeconds) : null;
-  const arrival = arrivalTime != null ? formatSecondsAsTime(arrivalTime) : null;
+  const departure = departureSeconds != null ? formatTime(departureSeconds) : null;
+  const arrival = arrivalTime != null ? formatTime(arrivalTime) : null;
   const travel = duration != null ? formatDurationSeconds(duration) : null;
 
   return { routeSignature, route: routeStr || null, departure, arrival, travel, legs: displayLegs };
@@ -268,7 +288,10 @@ function transformItinerary(
 export function transformSkidsResponse(
   response: SkidsResponse,
   destinations: { name: string; coordinates: { lat: number; lng: number } }[],
+  now: Date = new Date(),
 ): TransformedDestination[] {
+  const timeZone = response.metadata?.timezone || 'America/New_York';
+  const formatTime = (seconds: number) => formatTripTime(seconds, response.date ?? '', timeZone, now);
   return response.results.map((result, index) => {
     const destCoord = destinations[index]?.coordinates;
 
@@ -282,7 +305,7 @@ export function transformSkidsResponse(
         : [{ legs: result.legs || [], arrivalTime: result.arrivalTime, duration: result.duration }];
 
     const transformedItineraries = rawItineraries
-      .map((it) => transformItinerary(it.legs, it.arrivalTime, it.duration))
+      .map((it) => transformItinerary(it.legs, it.arrivalTime, it.duration, formatTime))
       .filter((it): it is TransformedItinerary => it !== null);
 
     if (transformedItineraries.length === 0) {

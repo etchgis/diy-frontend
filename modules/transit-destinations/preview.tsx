@@ -566,8 +566,8 @@ export default function TransitDestinationPreview({
                     >
                       {renderLegs(legs)}
                     </div>
-                    <div className="truncate">{departure}</div>
-                    <div className="truncate">{arrival}</div>
+                    <div className="overflow-hidden text-ellipsis">{departure}</div>
+                    <div className="overflow-hidden text-ellipsis">{arrival}</div>
                     <div>{travel}</div>
                   </div>
                 );
