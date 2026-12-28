@@ -43,7 +43,7 @@ test('a stop of another pattern listed after the loop end does not hide the end'
 test('a trip on the road stays listed until it has left the first stop of the service answer', () => {
   // The return trip starts at c and is still due at a, the first column.
   const result = build(['a', 'b', 'c'], { back: [['c', 5], ['b', 6], ['a', 17]], out: [['a', 8], ['b', 9], ['c', 10]] });
-  assert.deepEqual(upcomingRows(result.rows, 7).map(r => [r.tripId, r.time]), [['out', 8], ['back', 17]]);
+  assert.deepEqual(upcomingRows(result.rows, 7, result.columns).map(r => [r.tripId, r.time]), [['out', 8], ['back', 17]]);
 });
 test('a loop trip is listed by the time in its first column, whatever order the service answers in', () => {
   const result = buildTimetable(stops('a', 'b'), calls(['b', 'a'], { one: [['a', 5], ['b', 8], ['a', 15]] }));
@@ -82,8 +82,8 @@ test('a stop listed twice for the same minute gets one column', () => {
 const hofstra = JSON.parse(readFileSync(new URL('./hofstra-timetables.json', import.meta.url)));
 for (const [name, { stops: ids, calls: answer }] of Object.entries(hofstra.routes)) {
   test(`${name}: every bus still due at a shown stop is listed`, () => {
-    const { rows } = buildTimetable(stops(...ids), answer);
-    const listed = new Map(upcomingRows(rows, hofstra.now).map(r => [r.tripId, r]));
+    const { columns, rows } = buildTimetable(stops(...ids), answer);
+    const listed = new Map(upcomingRows(rows, hofstra.now, columns).map(r => [r.tripId, r]));
     const arrivals = loopEndArrivals(rows);
     const due = rows.flatMap(r => [...r.cells.values()]
       .filter(d => d.departTime >= hofstra.now && !arrivals.has(d)).map(d => [r.tripId, d]));
@@ -98,3 +98,11 @@ for (const [name, { stops: ids, calls: answer }] of Object.entries(hofstra.route
     }
   });
 }
+test('a wall screen leaves out a loop trip that is past every column it shows', () => {
+  const result = build(['a', 'b', 'c'], {
+    gone: [['a', 0], ['b', 1], ['c', 8], ['a', 9]], coming: [['a', 6], ['b', 7], ['c', 14], ['a', 15]],
+  });
+  const listed = columns => upcomingRows(result.rows, 5, columns).map(r => r.tripId);
+  assert.deepEqual(listed(result.columns.slice(0, 2)), ['coming']);
+  assert.deepEqual(listed(result.columns), ['gone', 'coming']);
+});

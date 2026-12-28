@@ -25,7 +25,7 @@ export interface Column<S> {
  * the answer can give such a trip's last call first.
  *
  * A trip stays listed until that same time has passed. A trip that calls at a stop twice stays until its last
- * departure has passed, because riders further along the loop can still board it.
+ * departure in a shown column has passed, because riders further along the loop can still board it.
  */
 export function buildTimetable<S extends { id: string }, D extends Call>(stops: S[], calls: StopCalls<D>[]) {
   // Each trip with its calls, in the order of the service's answer
@@ -74,10 +74,7 @@ export function buildTimetable<S extends { id: string }, D extends Call>(stops: 
     // A trip that ends at a stop where it called before arrives there, and a rider cannot board it.
     const last = trip.calls[trip.calls.length - 1];
     const arrival = trip.calls.slice(0, -1).some(c => c.stopId === last.stopId) ? last.departure : undefined;
-    // Calls are in the order of their times, so the last one found is the latest departure at a shown stop.
-    const boarding = trip.calls.filter(c => known.has(c.stopId) && c.departure !== arrival).pop();
-    const until = repeats && boarding ? boarding.departure.departTime : time;
-    return { tripId: trip.tripId, headsign: trip.first.headsign, time, until, cells, arrival };
+    return { tripId: trip.tripId, headsign: trip.first.headsign, time, repeats, cells, arrival };
   });
   rows.sort((a, b) => a.time - b.time);
 
@@ -101,9 +98,19 @@ function inTripOrder<C extends { stopId: string; departure: Call }>(calls: C[]):
   return ordered;
 }
 
-/** The trips that riders can still board. When all of them have, the whole list is for the next day. */
-export function upcomingRows<R extends { until: number }>(rows: R[], now: number): R[] {
-  const upcoming = rows.filter(row => row.until >= now);
+/**
+ * The trips that riders can still board in the columns that are shown. A wall screen has room for only the
+ * first columns. When no trip is left, the whole list is for the next day.
+ */
+export function upcomingRows<D extends Call, R extends { time: number; repeats: boolean; cells: Map<string, D>; arrival?: D }>(
+  rows: R[], now: number, shown: Array<{ key: string }>,
+): R[] {
+  const upcoming = rows.filter(row => row.repeats
+    ? shown.some(({ key }) => {
+      const departure = row.cells.get(key);
+      return departure !== undefined && departure !== row.arrival && departure.departTime >= now;
+    })
+    : row.time >= now);
   return upcoming.length > 0 ? upcoming : rows;
 }
 

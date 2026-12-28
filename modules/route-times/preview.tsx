@@ -273,8 +273,8 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
   };
 
   // Get unique trips for timetable view
-  const getUniqueTrips = (rows: ReturnType<typeof getTimetable>['rows']): TripData[] =>
-    upcomingRows(rows, currentTime).map(row => ({
+  const getUniqueTrips = ({ rows }: ReturnType<typeof getTimetable>, shown: Array<{ key: string }>): TripData[] =>
+    upcomingRows(rows, currentTime, shown).map(row => ({
       tripId: row.tripId,
       headsign: row.headsign ?? '',
       stops: row.cells,
@@ -509,11 +509,12 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
   };
 
   const renderTimetableView = () => {
-    const { columns, rows } = getTimetable();
-    const trips = getUniqueTrips(rows);
+    const timetable = getTimetable();
+    const { columns } = timetable;
 
     const maxStops = interactive ? columns.length : portrait ? 3 : 5;
     const displayColumns = columns.slice(0, maxStops);
+    const trips = getUniqueTrips(timetable, displayColumns);
     const stickyCell = (shaded: boolean): CSSProperties | undefined => interactive ? {
       position: 'sticky',
       left: 0,
