@@ -23,7 +23,7 @@ interface Route {
 
 /**
  * Fetches routes based on search term
- * @param search - The search term to match against route names (short or long)
+ * @param search - The search term to match against route names (short or long) and agency names
  * @returns Promise with array of route objects
  */
 export async function fetchRoutes(search: string): Promise<Route[]> {

@@ -30,6 +30,7 @@ import { fetchStopData, MAX_ARRIVALS_PER_SLIDE } from "@/services/data-gathering
 import { matchesHeadsign } from "@/lib/stop-arrivals-filters";
 import { fetchRoutes } from "@/services/data-gathering/fetchRoutes";
 import { getNicknameSearchTerms } from "@/utils/routeNicknames";
+import { mergeRoutes, routesForSearch } from "@/utils/routeSearch";
 import { buildRouteLineNameMap, arrivalRouteLabel } from "@/utils/routeLineNames";
 import { fetchRoutePatterns } from "@/services/route-times/routeDataFetcher";
 import { calculateDistance, formatDistance } from "@/utils/distance";
@@ -980,26 +981,10 @@ export default function StopArrivalsSlide({
         ]);
         const fetched = allResults.flatMap(r => r.status === 'fulfilled' ? r.value : []);
 
-        const merged = [...routeCacheRef.current, ...fetched];
-        const deduped = [...new Map(merged.map(r => [r.route_id, r])).values()];
-        routeCacheRef.current = deduped;
-
-        const q = value.trim().toLowerCase();
-        const cacheMatches = deduped.filter(r =>
-          r.route_short_name?.toLowerCase().startsWith(q) ||
-          r.route_long_name?.toLowerCase().includes(q)
-        );
-
-        // Sort: exact short-name match first (the "nickname" case), then startsWith, then rest
-        cacheMatches.sort((a, b) => {
-          const aExact = a.route_short_name?.toLowerCase() === q;
-          const bExact = b.route_short_name?.toLowerCase() === q;
-          if (aExact !== bExact) return aExact ? -1 : 1;
-          const aStarts = a.route_short_name?.toLowerCase().startsWith(q);
-          const bStarts = b.route_short_name?.toLowerCase().startsWith(q);
-          if (aStarts !== bStarts) return aStarts ? -1 : 1;
-          return 0;
-        });
+        // The first answer is the one for the typed text. The others are for nicknames of a route.
+        const found = allResults[0].status === 'fulfilled' ? allResults[0].value : [];
+        routeCacheRef.current = mergeRoutes(routeCacheRef.current, fetched);
+        const cacheMatches = routesForSearch(routeCacheRef.current, found, value);
 
         setRouteResults(cacheMatches);
       } catch {
@@ -1743,7 +1728,7 @@ export default function StopArrivalsSlide({
                         value={routeQuery}
                         onChange={(e) => handleRouteQueryChange(e.target.value)}
                         onBlur={() => setTimeout(() => setRouteResults([]), 200)}
-                        placeholder="Search by route number or name (e.g. E, 117, 8 Avenue…)"
+                        placeholder="Search by route or agency (e.g. E, 117, 8 Avenue, CDTA…)"
                       />
                       {(isSearchingRoutes || routeResults.length > 0) && (
                         <ul className="absolute z-10 bg-white border rounded mt-1 w-full max-h-48 overflow-y-auto shadow-md">
