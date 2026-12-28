@@ -429,10 +429,14 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         const allArrivals: any[] = [];
         const servingRoutesByService: Record<string, any[]> = {};
         let serverErrorCount = 0;
+        let unknownStopCount = 0;
         for (const q of queries) {
           try {
             const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
-            if (!data) console.warn('[STOP ARRIVALS] No data returned for stop', q.stopId, '(likely 4xx from API)');
+            if (!data) {
+              unknownStopCount++;
+              console.warn('[STOP ARRIVALS] No data returned for stop', q.stopId, '(likely 4xx from API)');
+            }
             const tagged = (data?.trains || []).map((item: any) => ({
               destination: item.destination,
               routeId: item.routeId,
@@ -465,7 +469,9 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           }
         }
 
-        if (serverErrorCount > 0 && serverErrorCount === queries.length) {
+        if (serverErrorCount + unknownStopCount === queries.length) {
+          // A service or stop that is not known says nothing about its buses, so it must not look like a stop without service.
+          if (unknownStopCount > 0) setScheduleData(slide.id, []);
           // All queries failed — only show the error banner if there's no cached data to fall back on
           const existingData = useFixedRouteStore.getState().slides[slide.id]?.scheduleData;
           if (!existingData?.length) setFixedRouteDataError(slide.id, true);
@@ -581,7 +587,10 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
       const hasExistingRouteData = !!slideData.routeData?.length;
       const hasPatternData = !!slideData.patternData;
       try {
-        if (!hasExistingRouteData) setRouteTimesIsLoading(slide.id, true);
+        if (!hasExistingRouteData) {
+          setRouteTimesIsLoading(slide.id, true);
+          setRouteTimesDataError(slide.id, false);
+        }
 
         const result = await fetchCompleteRouteData(slideData.selectedRoute, hasPatternData);
 

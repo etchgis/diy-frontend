@@ -1323,10 +1323,11 @@ export default function StopArrivalsSlide({
       // serviceId -> authoritative routes serving the stop (from skids), keyed by
       // route id so peak-only routes stay in the badge list even with no arrivals.
       const servingByService: Record<string, Map<string, RouteInfo>> = {};
-      let serverErrorCount = 0;
+      let failedCount = 0;
       for (const q of queries) {
         try {
           const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
+          if (!data) failedCount++;
           for (const r of ((data as any)?.routes || []) as RouteInfo[]) {
             const rid = r.id ?? (r as any).route_id;
             if (!rid) continue;
@@ -1353,13 +1354,13 @@ export default function StopArrivalsSlide({
           }));
           allArrivals.push(...tagged);
         } catch (err) {
-          serverErrorCount++;
+          failedCount++;
           console.warn('[StopArrivals] Failed to fetch arrivals:', err);
         }
       }
 
-      // Show error only if every query hit a server error (5xx/timeout)
-      if (serverErrorCount > 0 && serverErrorCount === queries.length) {
+      // Show the error only if no query was answered: a server error, or a service or stop that is not known.
+      if (failedCount === queries.length) {
         useFixedRouteStore.getState().setDataError(slideId, true);
         return;
       }
