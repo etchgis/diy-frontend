@@ -5,7 +5,7 @@ import { useGeneralStore } from '@/stores/general';
 import { useEffect, useState, useRef, type CSSProperties } from 'react';
 import { formatDepartureTime } from '@/services/data-gathering/fetchRouteData';
 import { formatTime12Hour } from '@/utils/timeFormatters';
-import { buildTimetable, loopEndArrivals } from '@/utils/timetableColumns';
+import { buildTimetable, loopEndArrivals, upcomingRows } from '@/utils/timetableColumns';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { renderRouteOnMap, calculateRouteBounds } from '@/services/map/renderRouteOnMap';
@@ -273,20 +273,12 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
   };
 
   // Get unique trips for timetable view
-  const getUniqueTrips = (rows: ReturnType<typeof getTimetable>['rows']): TripData[] => {
-    const trips = rows.map(row => ({
+  const getUniqueTrips = (rows: ReturnType<typeof getTimetable>['rows']): TripData[] =>
+    upcomingRows(rows, currentTime).map(row => ({
       tripId: row.tripId,
-      headsign: row.cells.values().next().value?.headsign ?? '',
+      headsign: row.headsign ?? '',
       stops: row.cells,
-      firstTime: row.firstTime,
     }));
-
-    // If no upcoming trips, show all trips (they'll be for tomorrow)
-    const upcomingTrips = trips.filter(trip => trip.firstTime >= currentTime);
-
-    // Return upcoming trips if available, otherwise return all trips (next day's schedule)
-    return upcomingTrips.length > 0 ? upcomingTrips : trips;
-  };
 
   // Get all stops for timetable columns
   const getAllStops = (): StopInfo[] => {
