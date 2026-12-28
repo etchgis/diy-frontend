@@ -3,6 +3,7 @@ import { useAvailableImage } from "@/lib/uploadedImages";
 import { cqUnitsToVars } from "@/lib/cqUnitsToVars";
 import { Input } from "@/components/ui/input";
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
+import { namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
 import {
   Select,
   SelectContent,
@@ -295,10 +296,11 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
   const columnData = useMemo(() => {
     if (!columnMode || !scheduleData?.length) return null;
     const labels = columnLabels || ["Left", "Right"];
+    const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
 
     const filterForColumn = (colSels: any[] | undefined, arrivals: any[]) => {
-      if (!colSels?.length) return arrivals;
-      return arrivals.filter((arr: any) => {
+      if (!colSels?.length) return uniqueArrivals(arrivals, services);
+      return uniqueArrivals(arrivals.filter((arr: any) => {
         const sel = colSels.find((s: any) => s.serviceId === arr._sourceService);
         if (!sel || !sel.enabled) return false;
         // Match the stop ID queried for this column
@@ -314,7 +316,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
           if (!sel.selectedHeadsignFilters.some((f: string) => dest === f.toLowerCase().trim())) return false;
         }
         return true;
-      });
+      }), services);
     };
 
     const arrivalCap = showColumnHeaders ? MAX_ARRIVALS_PER_SLIDE - 1 : MAX_ARRIVALS_PER_SLIDE;
@@ -322,7 +324,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
       { label: labels[0], arrivals: filterForColumn(columnServiceSelections?.[0], scheduleData).slice(0, arrivalCap) },
       { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], scheduleData).slice(0, arrivalCap) },
     ];
-  }, [columnMode, scheduleData, columnServiceSelections, columnLabels, showColumnHeaders]);
+  }, [columnMode, scheduleData, columnServiceSelections, serviceSelections, selectedStop, additionalStops, columnLabels, showColumnHeaders]);
   const titleTextSize = useFixedRouteStore(
     (state) => state.slides[slideId]?.titleTextSize || 5
   );

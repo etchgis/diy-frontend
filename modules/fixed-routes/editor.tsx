@@ -32,6 +32,7 @@ import { fetchRoutes } from "@/services/data-gathering/fetchRoutes";
 import { getNicknameSearchTerms } from "@/utils/routeNicknames";
 import { mergeRoutes, routesForSearch } from "@/utils/routeSearch";
 import { buildRouteLineNameMap, arrivalRouteLabel } from "@/utils/routeLineNames";
+import { arrivalsFrom, byScheduledTime, namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
 import { fetchRoutePatterns } from "@/services/route-times/routeDataFetcher";
 import { calculateDistance, formatDistance } from "@/utils/distance";
 import type { ExpandedStop, ExpandedService, ExpandedRoute, ExpandedLinkedStop } from "@/types/nysdot-stops";
@@ -1322,10 +1323,11 @@ export default function StopArrivalsSlide({
       // serviceId -> authoritative routes serving the stop (from skids), keyed by
       // route id so peak-only routes stay in the badge list even with no arrivals.
       const servingByService: Record<string, Map<string, RouteInfo>> = {};
-      let serverErrorCount = 0;
+      let failedCount = 0;
       for (const q of queries) {
         try {
           const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
+          if (!data) failedCount++;
           for (const r of ((data as any)?.routes || []) as RouteInfo[]) {
             const rid = r.id ?? (r as any).route_id;
             if (!rid) continue;
@@ -1352,13 +1354,13 @@ export default function StopArrivalsSlide({
           }));
           allArrivals.push(...tagged);
         } catch (err) {
-          serverErrorCount++;
+          failedCount++;
           console.warn('[StopArrivals] Failed to fetch arrivals:', err);
         }
       }
 
-      // Show error only if every query hit a server error (5xx/timeout)
-      if (serverErrorCount > 0 && serverErrorCount === queries.length) {
+      // Show the error only if no query was answered: a server error, or a service or stop that is not known.
+      if (failedCount === queries.length) {
         useFixedRouteStore.getState().setDataError(slideId, true);
         return;
       }
@@ -1398,46 +1400,17 @@ export default function StopArrivalsSlide({
         if (fallback) allArrivals[i] = { ...arr, destination: fallback };
       }
 
-      const DEDUP_WINDOW_MS = 7 * 60 * 1000;
-      const rtArrivals = allArrivals.filter((a) => a.isRealtime);
-      const schedArrivals = allArrivals.filter((a) => !a.isRealtime);
-
-      const uniqueArrivals: any[] = [];
-      const seenRtKey = new Set<string>();
-      for (const arr of rtArrivals) {
-        const key = `${arr.routeShortName}|${arr.destination}|${arr.arrivalScheduledTimestamp ?? arr.timestamp}`;
-        if (seenRtKey.has(key)) continue;
-        seenRtKey.add(key);
-        uniqueArrivals.push(arr);
-      }
-      for (const arr of schedArrivals) {
-        const arrTs = arr.arrivalScheduledTimestamp ?? arr.timestamp ?? 0;
-        const hasRtCover = rtArrivals.some((rt) => {
-          const rtTs = rt.arrivalScheduledTimestamp ?? rt.timestamp ?? 0;
-          return (
-            rt.routeShortName === arr.routeShortName &&
-            rt.destination === arr.destination &&
-            Math.abs(rtTs - arrTs) <= DEDUP_WINDOW_MS
-          );
-        });
-        if (!hasRtCover) uniqueArrivals.push(arr);
-      }
-
-      uniqueArrivals.sort((a, b) => {
-        const aTs = a.arrivalScheduledTimestamp ?? a.timestamp ?? 0;
-        const bTs = b.arrivalScheduledTimestamp ?? b.timestamp ?? 0;
-        return aTs - bTs;
-      });
-
       const offsetMs = minArrivalMinutes * 60 * 1000;
+      const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
       const offsetArrivals = offsetMs > 0
-        ? uniqueArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
-        : uniqueArrivals;
+        ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
+        : allArrivals;
 
       let filteredArrivals: any[];
 
       if (columnMode && columnServiceSelections) {
-        filteredArrivals = offsetArrivals;
+        // The preview filters each column and removes repeated departures within it.
+        filteredArrivals = [...offsetArrivals].sort(byScheduledTime);
       } else {
         const routeFilteredArrivals = offsetArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
@@ -1452,10 +1425,10 @@ export default function StopArrivalsSlide({
           }
           return false;
         });
-        filteredArrivals = routeFilteredArrivals.filter(arr => {
+        filteredArrivals = uniqueArrivals(routeFilteredArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
           return matchesHeadsign(arr, selection);
-        });
+        }), services);
       }
 
       // Prefer the routes skids says serve this stop; fall back to the saved ones.
@@ -1488,7 +1461,7 @@ export default function StopArrivalsSlide({
 
       const displayArrivals = cappedArrivals.map(arr => {
         const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
-        return label === arr.routeShortName ? arr : { ...arr, routeShortName: label };
+        return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
       });
 
       // Badge list comes from skids' authoritative serving-routes (schedule-derived,

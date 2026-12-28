@@ -722,7 +722,7 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
           </div>
         )}
 
-      {dataError && (
+      {dataError && !isLoading && (
         <div className="absolute bottom-0 left-0 right-0 z-50 bg-black/80 text-white text-center px-4 py-3 text-base font-medium">
           {outageMessage || 'Live transit data is currently unavailable.'}
         </div>
