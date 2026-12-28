@@ -121,7 +121,8 @@ export default function TransitDestinationPreview({
   };
 
   const formatRouteName = (leg: any): string => {
-    const name = leg.routeShortName || leg.tripShortName || "N/A";
+    const name = leg.routeShortName || leg.tripShortName;
+    if (!name) return leg.routeName || "N/A";
     if (name.length <= 5) return name;
     const routeNumber = name.match(/\d+/)?.[0];
     if (routeNumber && leg.agencyId) {
@@ -130,7 +131,8 @@ export default function TransitDestinationPreview({
     return name;
   };
     const formatRailName = (leg: any): string => {
-    const name = leg.routeShortName || leg.tripShortName || "N/A";
+    const name = leg.routeShortName || leg.tripShortName;
+    if (!name) return leg.routeName || "N/A";
     if (name.length <= 5) return name;
     const num = name.match(/\d+/)?.[0];
     const agency = (leg.agencyId || '').toLowerCase();

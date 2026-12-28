@@ -102,6 +102,8 @@ export interface TransformedLeg {
   from?: { id: string; name: string };
   to?: { id: string; name: string };
   routeShortName?: string;
+  /** The name to show for the line: its short name, or the best name there is when it has none. */
+  routeName?: string;
   routeColor?: string;
   routeTextColor?: string;
   routeType?: number;
@@ -184,6 +186,15 @@ function formatTripTime(seconds: number, serviceDate: string, timeZone: string, 
 }
 
 /**
+ * The name to show for a line. Many train lines have no short name, so the long name is used, then the
+ * agency name. " Branch" is left off the end to keep the label short.
+ */
+function lineName(route: SkidsTransitLeg['route']): string {
+  const longName = route.longName?.trim().replace(/ Branch$/i, '');
+  return route.shortName?.trim() || longName || route.agencyName?.trim() || '';
+}
+
+/**
  * Transform a Skids leg to the format expected by the UI
  */
 function transformLeg(leg: SkidsLeg): TransformedLeg {
@@ -211,6 +222,7 @@ function transformLeg(leg: SkidsLeg): TransformedLeg {
     mode: leg.route.mode,
     duration,
     routeShortName: leg.route.shortName,
+    routeName: lineName(leg.route),
     routeColor: leg.route.color?.replace(/^#/, ''),
     routeTextColor: leg.route.textColor?.replace(/^#/, ''),
     routeType: leg.route.type,
@@ -266,7 +278,7 @@ function transformItinerary(
       prev &&
       prev.mode !== 'WALK' &&
       leg.mode !== 'WALK' &&
-      prev.routeShortName === leg.routeShortName
+      prev.routeName === leg.routeName
     ) {
       acc[acc.length - 1] = {
         ...prev,
@@ -279,7 +291,7 @@ function transformItinerary(
     return [...acc, leg];
   }, []);
 
-  const routeStr = displayLegs.map((l) => (l.mode === 'WALK' ? 'Walk' : l.routeShortName)).join(' > ');
+  const routeStr = displayLegs.map((l) => (l.mode === 'WALK' ? 'Walk' : l.routeName)).join(' > ');
   const routeSignature = displayLegs
     .filter((l) => l.mode !== 'WALK' && l.routeShortName)
     .map((l) => l.routeShortName!);
