@@ -5,6 +5,7 @@ import { useGeneralStore } from '@/stores/general';
 import { useEffect, useState, useRef, type CSSProperties } from 'react';
 import { formatDepartureTime } from '@/services/data-gathering/fetchRouteData';
 import { formatTime12Hour } from '@/utils/timeFormatters';
+import { buildTimetable, loopEndArrivals } from '@/utils/timetableColumns';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { renderRouteOnMap, calculateRouteBounds } from '@/services/map/renderRouteOnMap';
@@ -260,48 +261,28 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
   }, [mapContainer, mapLoaded]);
 
 
+  // The timetable columns, and the departures of each trip by column
+  const getTimetable = () => {
+    const calls = (routeData as RouteDataItem[]).flatMap(item => {
+      const stop = item.stops?.[0] as StopWithDepartures | undefined;
+      return stop && 'departures' in stop
+        ? [{ stopId: stop.stopId || stop.stop_id || '', departures: stop.departures ?? [] }]
+        : [];
+    });
+    return buildTimetable(getAllStops(), calls);
+  };
+
   // Get unique trips for timetable view
-  const getUniqueTrips = (): TripData[] => {
-    if (!routeData || routeData.length === 0) {return [];}
-
-    const tripsMap = new Map<string, TripData>();
-
-    // Process timetable data format (from fetchRouteTimetable)
-    (routeData as RouteDataItem[]).forEach(item => {
-      // Check if this is timetable format with stops array containing departures
-      if (item.stops && item.stops[0] && 'departures' in item.stops[0]) {
-        const stop = item.stops[0] as StopWithDepartures;
-        const stopId = stop.stopId || stop.stop_id;
-
-        stop.departures?.forEach((dep: Departure) => {
-          if (!tripsMap.has(dep.tripId)) {
-            tripsMap.set(dep.tripId, {
-              tripId: dep.tripId,
-              headsign: dep.headsign,
-              stops: new Map(),
-            });
-          }
-          const tripData = tripsMap.get(dep.tripId);
-          if (tripData) {
-            tripData.stops.set(stopId, dep);
-          }
-        });
-      }
-    });
-
-    // Sort trips by first departure time
-    const trips = Array.from(tripsMap.values());
-    trips.sort((a, b) => {
-      const aFirstDep = Array.from(a.stops.values())[0] as Departure | undefined;
-      const bFirstDep = Array.from(b.stops.values())[0] as Departure | undefined;
-      return (aFirstDep?.departTime || 0) - (bFirstDep?.departTime || 0);
-    });
+  const getUniqueTrips = (rows: ReturnType<typeof getTimetable>['rows']): TripData[] => {
+    const trips = rows.map(row => ({
+      tripId: row.tripId,
+      headsign: row.cells.values().next().value?.headsign ?? '',
+      stops: row.cells,
+      firstTime: row.firstTime,
+    }));
 
     // If no upcoming trips, show all trips (they'll be for tomorrow)
-    const upcomingTrips = trips.filter(trip => {
-      const firstDep = Array.from(trip.stops.values())[0] as Departure | undefined;
-      return firstDep && firstDep.departTime >= currentTime;
-    });
+    const upcomingTrips = trips.filter(trip => trip.firstTime >= currentTime);
 
     // Return upcoming trips if available, otherwise return all trips (next day's schedule)
     return upcomingTrips.length > 0 ? upcomingTrips : trips;
@@ -417,6 +398,7 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
 
   const renderMapView = () => {
     const stops = patternData?.stops || [];
+    const arrivals = loopEndArrivals(getTimetable().rows);
 
     return (
       <div className={`flex h-full ${portrait ? "flex-col-reverse" : ""}`}>
@@ -445,7 +427,7 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
 
                 // Get next 4 upcoming departures
                 const upcomingDepartures = stopDepartures
-                  .filter((dep: Departure) => dep.departTime >= currentTime)
+                  .filter((dep: Departure) => dep.departTime >= currentTime && !arrivals.has(dep))
                   .slice(0, 4);
 
                 return (
@@ -535,11 +517,11 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
   };
 
   const renderTimetableView = () => {
-    const stops = getAllStops();
-    const trips = getUniqueTrips();
+    const { columns, rows } = getTimetable();
+    const trips = getUniqueTrips(rows);
 
-    const maxStops = interactive ? stops.length : portrait ? 3 : 5;
-    const displayStops = stops.slice(0, maxStops);
+    const maxStops = interactive ? columns.length : portrait ? 3 : 5;
+    const displayColumns = columns.slice(0, maxStops);
     const stickyCell = (shaded: boolean): CSSProperties | undefined => interactive ? {
       position: 'sticky',
       left: 0,
@@ -597,9 +579,9 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
                       Trip
                     </th>
                   )}
-                  {displayStops.map((stop: StopInfo) => (
+                  {displayColumns.map(({ stop, key }) => (
                     <th
-                      key={stop.id}
+                      key={key}
                       className={`text-center p-2 border-b-2 font-semibold ${portrait ? "break-words leading-tight" : "truncate"}`}
                       style={{ color: tableTextColor, borderColor: tableTextColor, ...(interactive && { minWidth: '7rem' }) }}
                       title={stop.name}
@@ -631,11 +613,11 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
                         </div>
                       </td>
                     )}
-                    {displayStops.map((stop: StopInfo) => {
-                      const departure = trip.stops.get(stop.id);
+                    {displayColumns.map(({ stop, key }) => {
+                      const departure = trip.stops.get(key);
                       return (
                         <td
-                          key={stop.id || `stop-${stop.name}`}
+                          key={key || `stop-${stop.name}`}
                           className="text-center p-2 border-b whitespace-nowrap"
                           style={{ color: tableTextColor }}
                         >
@@ -648,7 +630,7 @@ export default function RouteTimesPreview({ slideId, interactive = false }: { sl
               </tbody>
             </table>
 
-            {!interactive && stops.length > maxStops && (
+            {!interactive && columns.length > maxStops && (
               <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
                 <p className="text-yellow-800 text-sm">
                   ⚠️ Showing first {maxStops} stops only. Timetable view works best with fewer stops.
