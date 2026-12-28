@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildTimetable, loopEndArrivals, upcomingRows } from '../../../utils/timetableColumns.ts';
 
 const stops = (...ids) => ids.map(id => ({ id }));
@@ -77,3 +78,23 @@ test('a stop listed twice for the same minute gets one column', () => {
   const result = build(['a', 'b', 'c'], { one: [['a', 0], ['b', 3], ['b', 3], ['c', 3]] });
   assert.deepEqual(table(result), ['a b c', 'one: 0 3 3']);
 });
+// Answers of the trip planner for the two Hofstra loop routes, saved on a weekday late morning.
+const hofstra = JSON.parse(readFileSync(new URL('./hofstra-timetables.json', import.meta.url)));
+for (const [name, { stops: ids, calls: answer }] of Object.entries(hofstra.routes)) {
+  test(`${name}: every bus still due at a shown stop is listed`, () => {
+    const { rows } = buildTimetable(stops(...ids), answer);
+    const listed = new Map(upcomingRows(rows, hofstra.now).map(r => [r.tripId, r]));
+    const arrivals = loopEndArrivals(rows);
+    const due = rows.flatMap(r => [...r.cells.values()]
+      .filter(d => d.departTime >= hofstra.now && !arrivals.has(d)).map(d => [r.tripId, d]));
+    assert.ok(due.length > 0);
+    for (const [tripId, departure] of due) {
+      assert.ok([...listed.get(tripId)?.cells.values() ?? []].some(d => d.departTime === departure.departTime),
+        `${tripId} due at ${new Date(departure.departTime).toISOString()} is not listed`);
+    }
+    // A bus that has only its arrival left is not listed.
+    for (const row of listed.values()) {
+      assert.ok([...row.cells.values()].some(d => d.departTime >= hofstra.now && d !== row.arrival), row.tripId);
+    }
+  });
+}

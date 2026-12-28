@@ -20,9 +20,12 @@ export interface Column<S> {
 /**
  * Builds the columns for a list of stops, and places each departure of each trip in one of them.
  *
- * A trip is listed and ordered by one of its times: the time at the first stop in the service's answer that
+ * A trip is ordered by one of its times: the time at the first stop in the service's answer that
  * the trip calls at. For a trip that calls at a stop twice it is the time in the first filled column, because
  * the answer can give such a trip's last call first.
+ *
+ * A trip stays listed until that same time has passed. A trip that calls at a stop twice stays until its last
+ * departure has passed, because riders further along the loop can still board it.
  */
 export function buildTimetable<S extends { id: string }, D extends Call>(stops: S[], calls: StopCalls<D>[]) {
   // Each trip with its calls, in the order of the service's answer
@@ -71,7 +74,10 @@ export function buildTimetable<S extends { id: string }, D extends Call>(stops: 
     // A trip that ends at a stop where it called before arrives there, and a rider cannot board it.
     const last = trip.calls[trip.calls.length - 1];
     const arrival = trip.calls.slice(0, -1).some(c => c.stopId === last.stopId) ? last.departure : undefined;
-    return { tripId: trip.tripId, headsign: trip.first.headsign, time, cells, arrival };
+    // Calls are in the order of their times, so the last one found is the latest departure at a shown stop.
+    const boarding = trip.calls.filter(c => known.has(c.stopId) && c.departure !== arrival).pop();
+    const until = repeats && boarding ? boarding.departure.departTime : time;
+    return { tripId: trip.tripId, headsign: trip.first.headsign, time, until, cells, arrival };
   });
   rows.sort((a, b) => a.time - b.time);
 
@@ -95,9 +101,9 @@ function inTripOrder<C extends { stopId: string; departure: Call }>(calls: C[]):
   return ordered;
 }
 
-/** The trips that have not left yet. When all of them have, the whole list is for the next day. */
-export function upcomingRows<R extends { time: number }>(rows: R[], now: number): R[] {
-  const upcoming = rows.filter(row => row.time >= now);
+/** The trips that riders can still board. When all of them have, the whole list is for the next day. */
+export function upcomingRows<R extends { until: number }>(rows: R[], now: number): R[] {
+  const upcoming = rows.filter(row => row.until >= now);
   return upcoming.length > 0 ? upcoming : rows;
 }
 
