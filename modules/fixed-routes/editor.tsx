@@ -32,6 +32,7 @@ import { fetchRoutes } from "@/services/data-gathering/fetchRoutes";
 import { getNicknameSearchTerms } from "@/utils/routeNicknames";
 import { mergeRoutes, routesForSearch } from "@/utils/routeSearch";
 import { buildRouteLineNameMap, arrivalRouteLabel } from "@/utils/routeLineNames";
+import { byScheduledTime, uniqueArrivals } from "@/utils/uniqueArrivals";
 import { fetchRoutePatterns } from "@/services/route-times/routeDataFetcher";
 import { calculateDistance, formatDistance } from "@/utils/distance";
 import type { ExpandedStop, ExpandedService, ExpandedRoute, ExpandedLinkedStop } from "@/types/nysdot-stops";
@@ -1398,46 +1399,16 @@ export default function StopArrivalsSlide({
         if (fallback) allArrivals[i] = { ...arr, destination: fallback };
       }
 
-      const DEDUP_WINDOW_MS = 7 * 60 * 1000;
-      const rtArrivals = allArrivals.filter((a) => a.isRealtime);
-      const schedArrivals = allArrivals.filter((a) => !a.isRealtime);
-
-      const uniqueArrivals: any[] = [];
-      const seenRtKey = new Set<string>();
-      for (const arr of rtArrivals) {
-        const key = `${arr.routeShortName}|${arr.destination}|${arr.arrivalScheduledTimestamp ?? arr.timestamp}`;
-        if (seenRtKey.has(key)) continue;
-        seenRtKey.add(key);
-        uniqueArrivals.push(arr);
-      }
-      for (const arr of schedArrivals) {
-        const arrTs = arr.arrivalScheduledTimestamp ?? arr.timestamp ?? 0;
-        const hasRtCover = rtArrivals.some((rt) => {
-          const rtTs = rt.arrivalScheduledTimestamp ?? rt.timestamp ?? 0;
-          return (
-            rt.routeShortName === arr.routeShortName &&
-            rt.destination === arr.destination &&
-            Math.abs(rtTs - arrTs) <= DEDUP_WINDOW_MS
-          );
-        });
-        if (!hasRtCover) uniqueArrivals.push(arr);
-      }
-
-      uniqueArrivals.sort((a, b) => {
-        const aTs = a.arrivalScheduledTimestamp ?? a.timestamp ?? 0;
-        const bTs = b.arrivalScheduledTimestamp ?? b.timestamp ?? 0;
-        return aTs - bTs;
-      });
-
       const offsetMs = minArrivalMinutes * 60 * 1000;
       const offsetArrivals = offsetMs > 0
-        ? uniqueArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
-        : uniqueArrivals;
+        ? allArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
+        : allArrivals;
 
       let filteredArrivals: any[];
 
       if (columnMode && columnServiceSelections) {
-        filteredArrivals = offsetArrivals;
+        // The preview filters each column and removes repeated departures within it.
+        filteredArrivals = [...offsetArrivals].sort(byScheduledTime);
       } else {
         const routeFilteredArrivals = offsetArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
@@ -1452,10 +1423,10 @@ export default function StopArrivalsSlide({
           }
           return false;
         });
-        filteredArrivals = routeFilteredArrivals.filter(arr => {
+        filteredArrivals = uniqueArrivals(routeFilteredArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
           return matchesHeadsign(arr, selection);
-        });
+        }), serviceSelections);
       }
 
       // Prefer the routes skids says serve this stop; fall back to the saved ones.
