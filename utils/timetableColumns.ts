@@ -100,7 +100,8 @@ function inTripOrder<C extends { stopId: string; departure: Call }>(calls: C[]):
 
 /**
  * The trips that riders can still board in the columns that are shown. A wall screen has room for only the
- * first columns. When no trip is left, the whole list is for the next day.
+ * first columns. When no trip is left, the whole list is returned: it is for the next day, or every bus
+ * still running has passed the shown columns.
  */
 export function upcomingRows<D extends Call, R extends { time: number; repeats: boolean; cells: Map<string, D>; arrival?: D }>(
   rows: R[], now: number, shown: Array<{ key: string }>,
