@@ -24,7 +24,7 @@ import { getDestinationData } from '@/services/data-gathering/getDestinationData
 import { SetupSlides } from '@/services/setup';
 import { hideBrokenImages, reportMissingImages } from '@/lib/uploadedImages';
 import { buildRouteLineNameMap, arrivalRouteLabel } from '@/utils/routeLineNames';
-import { byScheduledTime, uniqueArrivals } from '@/utils/uniqueArrivals';
+import { arrivalsFrom, byScheduledTime, namedServices, uniqueArrivals } from '@/utils/uniqueArrivals';
 import { useFixedRouteStore } from '@/modules/fixed-routes/store';
 import { useGeneralStore } from '@/stores/general';
 import { ResolutionFrame } from '@/components/resolution-frame';
@@ -383,6 +383,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
     for (const slide of fixedRouteSlides) {
       const currentState = useFixedRouteStore.getState().slides;
       const selectedStop = currentState[slide.id]?.selectedStop;
+      const additionalStops = currentState[slide.id]?.additionalStops;
       const serviceSelections = currentState[slide.id]?.serviceSelections;
       const columnMode = currentState[slide.id]?.columnMode;
       const columnServiceSelections = currentState[slide.id]?.columnServiceSelections;
@@ -470,8 +471,8 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         }
 
         if (serverErrorCount + unknownStopCount === queries.length) {
-          // A service or stop that is not known says nothing about its buses, so it must not look like a stop without service.
-          if (unknownStopCount > 0) setScheduleData(slide.id, []);
+          // Services and stops that are all unknown have no times, so earlier ones are cleared. After a server error they stay.
+          if (unknownStopCount === queries.length) setScheduleData(slide.id, []);
           // All queries failed — only show the error banner if there's no cached data to fall back on
           const existingData = useFixedRouteStore.getState().slides[slide.id]?.scheduleData;
           if (!existingData?.length) setFixedRouteDataError(slide.id, true);
@@ -481,8 +482,9 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
 
         // Apply minimum arrival offset
         const offsetMs = minArrivalMinutes * 60 * 1000;
+        const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
         const offsetArrivals = offsetMs > 0
-          ? allArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
+          ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
           : allArrivals;
 
         let filteredArrivals: any[];
@@ -507,7 +509,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           filteredArrivals = uniqueArrivals(routeFiltered.filter(arr => {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
             return matchesHeadsign(arr, selection);
-          }), serviceSelections);
+          }), services);
         }
 
         const cap = (columnMode && columnServiceSelections) ? Infinity : MAX_ARRIVALS_PER_SLIDE;
@@ -530,7 +532,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
 
         const displayArrivals = limitedArrivals.map((arr: any) => {
           const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
-          return label === arr.routeShortName ? arr : { ...arr, routeShortName: label };
+          return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
         });
 
         setScheduleData(slide.id, displayArrivals);
@@ -589,7 +591,6 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
       try {
         if (!hasExistingRouteData) {
           setRouteTimesIsLoading(slide.id, true);
-          setRouteTimesDataError(slide.id, false);
         }
 
         const result = await fetchCompleteRouteData(slideData.selectedRoute, hasPatternData);

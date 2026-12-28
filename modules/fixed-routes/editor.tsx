@@ -32,7 +32,7 @@ import { fetchRoutes } from "@/services/data-gathering/fetchRoutes";
 import { getNicknameSearchTerms } from "@/utils/routeNicknames";
 import { mergeRoutes, routesForSearch } from "@/utils/routeSearch";
 import { buildRouteLineNameMap, arrivalRouteLabel } from "@/utils/routeLineNames";
-import { byScheduledTime, uniqueArrivals } from "@/utils/uniqueArrivals";
+import { arrivalsFrom, byScheduledTime, namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
 import { fetchRoutePatterns } from "@/services/route-times/routeDataFetcher";
 import { calculateDistance, formatDistance } from "@/utils/distance";
 import type { ExpandedStop, ExpandedService, ExpandedRoute, ExpandedLinkedStop } from "@/types/nysdot-stops";
@@ -1401,8 +1401,9 @@ export default function StopArrivalsSlide({
       }
 
       const offsetMs = minArrivalMinutes * 60 * 1000;
+      const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
       const offsetArrivals = offsetMs > 0
-        ? allArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
+        ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
         : allArrivals;
 
       let filteredArrivals: any[];
@@ -1427,7 +1428,7 @@ export default function StopArrivalsSlide({
         filteredArrivals = uniqueArrivals(routeFilteredArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
           return matchesHeadsign(arr, selection);
-        }), serviceSelections);
+        }), services);
       }
 
       // Prefer the routes skids says serve this stop; fall back to the saved ones.
@@ -1460,7 +1461,7 @@ export default function StopArrivalsSlide({
 
       const displayArrivals = cappedArrivals.map(arr => {
         const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
-        return label === arr.routeShortName ? arr : { ...arr, routeShortName: label };
+        return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
       });
 
       // Badge list comes from skids' authoritative serving-routes (schedule-derived,
