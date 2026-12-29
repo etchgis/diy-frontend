@@ -839,7 +839,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         return slideConfig ? <SIRSchedulePreview config={slideConfig} showFooter={orgSlideOverrides[slideId]?.showFooter ?? true} /> : null;
       }
       case 'qr':
-        return <QRSlidePreview slideId={slideId} />;
+        return <QRSlidePreview slideId={slideId} interactive={!isTvMode} />;
       case 'transit-destinations':
         return <TransitDestinationPreview slideId={slideId} />;
       case 'fixed-routes':
