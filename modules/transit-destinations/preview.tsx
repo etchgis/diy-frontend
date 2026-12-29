@@ -215,7 +215,7 @@ export default function TransitDestinationPreview({
   const legendItem = phone ? "flex items-center gap-[calc(0.4*var(--cqmin))] whitespace-nowrap" : "flex items-center gap-1";
 
   const getLegendIconSize = () => {
-    if (phone) return { width: cq(3.2), height: cq(3.2) };
+    if (phone) return { width: cq(3.2), height: cq(3.2), filter: iconFilter(backgroundColor) };
     if (mobileMode) return { width: "24px", height: "24px" };
     if (isEditor) return { width: "35px", height: "35px" };
     return { width: "calc(5*var(--cqmin))", height: "calc(5*var(--cqmin))" };
@@ -228,11 +228,12 @@ export default function TransitDestinationPreview({
     return "text-[calc(3*var(--cqmin))]";
   };
 
-  // The icons are white. On a row with dark text they are drawn in black.
-  const iconFilter = (textColor: string) => textColor === DARK_TEXT ? "brightness(0)" : undefined;
+  // The icons are white. On a light background they are drawn in black.
+  const iconFilter = (background: string) =>
+    readableTextColor(background, "#ffffff") === DARK_TEXT ? "brightness(0)" : undefined;
 
   // Each part of the trip is one block, so a long trip wraps between parts.
-  const renderPhoneLegs = (legs: any[], textColor: string) => {
+  const renderPhoneLegs = (legs: any[], background: string) => {
     if (!legs.length) return "No transit option available";
     const visible = legs.filter(leg => !(leg.mode === "WALK" && leg.duration <= 240));
     const icons: Record<string, string> = {
@@ -252,7 +253,7 @@ export default function TransitDestinationPreview({
         >
           <div className="flex flex-col items-start">
             <div className="flex items-center" style={{ gap: cq(0.5) }}>
-              <img src={icon} alt="" style={{ width: cq(3.2), height: cq(3.2), filter: iconFilter(textColor) }} />
+              <img src={icon} alt="" style={{ width: cq(3.2), height: cq(3.2), filter: iconFilter(background) }} />
               {leg.mode !== "WALK" && (
                 <span
                   className="rounded"
@@ -269,7 +270,7 @@ export default function TransitDestinationPreview({
             <span>{leg.duration ? formatDuration(leg.duration) : "-"}</span>
           </div>
           {index < visible.length - 1 && (
-            <img src="/images/right-arrow.png" alt="" style={{ width: cq(2), height: cq(2), filter: iconFilter(textColor) }} />
+            <img src="/images/right-arrow.png" alt="" style={{ width: cq(2), height: cq(2), filter: iconFilter(background) }} />
           )}
         </div>
       );
@@ -539,7 +540,7 @@ export default function TransitDestinationPreview({
             }}
           >
             <div className="col-span-5 flex items-center justify-center">
-              <p className="text-yellow-600 text-sm">
+              <p className="text-yellow-600 text-sm" style={phone ? { fontSize: phoneText, lineHeight: 1.2 } : undefined}>
                 ⚠️ Transit destination data currently not available. Please try
                 again later.
               </p>
@@ -585,7 +586,7 @@ export default function TransitDestinationPreview({
                         <span className="whitespace-nowrap" style={{ fontSize: cq(2.9) }}>{travel}</span>
                       </div>
                       <div className="flex flex-wrap items-center" style={{ rowGap: cq(0.5), columnGap: cq(0.8) }}>
-                        {renderPhoneLegs(legs, textColor)}
+                        {renderPhoneLegs(legs, background)}
                       </div>
                       <div>Departs {departure} · Arrives {arrival}</div>
                     </div>
@@ -749,7 +750,10 @@ export default function TransitDestinationPreview({
       {showFooter && <Footer />}
 
       {dataError && (
-        <div className="absolute bottom-0 left-0 right-0 z-50 bg-black/80 text-white text-center px-4 py-3 text-base font-medium">
+        <div
+          className="absolute bottom-0 left-0 right-0 z-50 bg-black/80 text-white text-center px-4 py-3 text-base font-medium"
+          style={phone ? { fontSize: phoneText, lineHeight: 1.2 } : undefined}
+        >
           {outageMessage || 'Live transit data is currently unavailable.'}
         </div>
       )}

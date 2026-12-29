@@ -15,3 +15,10 @@ test('uses white on a dark legend and the stronger fallback on gray', () => {
   assert.equal(readableTextColor('#192F51', '#000'), '#ffffff');
   assert.equal(readableTextColor('#888', '#888'), '#192F51');
 });
+
+test('keeps the chosen color when a color is not a hex value', () => {
+  assert.equal(readableTextColor('white', 'black'), 'black');
+  assert.equal(readableTextColor('rgb(255,255,255)', '#000000'), '#000000');
+  assert.equal(readableTextColor('ffffff', '#ffffff'), '#ffffff');
+  assert.equal(readableTextColor('#ffffff', 'black'), 'black');
+});
