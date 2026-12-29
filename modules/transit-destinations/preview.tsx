@@ -21,6 +21,7 @@ export default function TransitDestinationPreview({
   const isEditor = pathname.includes("/editor");
   const frame = useFrameSize();
   const portrait = !isEditor && !!frame && frame.h > frame.w;
+  const phone = portrait && frame.phone;
   const backgroundColor = useTransitDestinationsStore(
     (state) => state.slides[slideId]?.backgroundColor || "#192F51"
   );
@@ -210,18 +211,18 @@ export default function TransitDestinationPreview({
     return "text-[calc(2.5*var(--cqmin))]";
   };
 
-  const portraitText = cq(2.5);
-  const legendItem = portrait ? "flex items-center gap-[calc(0.4*var(--cqmin))] whitespace-nowrap" : "flex items-center gap-1";
+  const phoneText = cq(2.5);
+  const legendItem = phone ? "flex items-center gap-[calc(0.4*var(--cqmin))] whitespace-nowrap" : "flex items-center gap-1";
 
   const getLegendIconSize = () => {
-    if (portrait) return { width: cq(3.2), height: cq(3.2) };
+    if (phone) return { width: cq(3.2), height: cq(3.2) };
     if (mobileMode) return { width: "24px", height: "24px" };
     if (isEditor) return { width: "35px", height: "35px" };
     return { width: "calc(5*var(--cqmin))", height: "calc(5*var(--cqmin))" };
   };
 
   const getLegendTextSize = () => {
-    if (portrait) return "";
+    if (phone) return "";
     if (mobileMode) return "text-xs";
     if (isEditor) return "text-sm";
     return "text-[calc(3*var(--cqmin))]";
@@ -231,7 +232,7 @@ export default function TransitDestinationPreview({
   const iconFilter = (textColor: string) => textColor === DARK_TEXT ? "brightness(0)" : undefined;
 
   // Each part of the trip is one block, so a long trip wraps between parts.
-  const renderPortraitLegs = (legs: any[], textColor: string) => {
+  const renderPhoneLegs = (legs: any[], textColor: string) => {
     if (!legs.length) return "No transit option available";
     const visible = legs.filter(leg => !(leg.mode === "WALK" && leg.duration <= 240));
     const icons: Record<string, string> = {
@@ -557,7 +558,7 @@ export default function TransitDestinationPreview({
                 const travel = dest.travel || "-";
                 const legs = dest.legs && dest.legs.length > 0 ? dest.legs : [];
 
-                if (portrait) {
+                if (phone) {
                   const background = index % 2 === 0 ? rowColor : alternateRowColor;
                   const preferred = index % 2 === 0 ? tableTextColor : alternateRowTextColor;
                   const textColor = readableTextColor(background, preferred);
@@ -568,7 +569,7 @@ export default function TransitDestinationPreview({
                       style={{
                         backgroundColor: background,
                         color: textColor,
-                        fontSize: portraitText,
+                        fontSize: phoneText,
                         lineHeight: 1.12,
                         padding: `${cq(0.4)} ${cq(2)}`,
                         gap: cq(0.6),
@@ -584,9 +585,45 @@ export default function TransitDestinationPreview({
                         <span className="whitespace-nowrap" style={{ fontSize: cq(2.9) }}>{travel}</span>
                       </div>
                       <div className="flex flex-wrap items-center" style={{ rowGap: cq(0.5), columnGap: cq(0.8) }}>
-                        {renderPortraitLegs(legs, textColor)}
+                        {renderPhoneLegs(legs, textColor)}
                       </div>
                       <div>Departs {departure} · Arrives {arrival}</div>
+                    </div>
+                  );
+                }
+
+                if (portrait) {
+                  return (
+                    <div
+                      key={index}
+                      className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden"
+                      style={{
+                        backgroundColor: index % 2 === 0 ? rowColor : alternateRowColor,
+                        color: index % 2 === 0 ? tableTextColor : alternateRowTextColor,
+                        padding: "calc(1*var(--cqmin)) calc(2*var(--cqmin))",
+                        gap: "calc(0.8*var(--cqmin))",
+                      }}
+                    >
+                      <div className="flex items-baseline justify-between" style={{ gap: "calc(2*var(--cqmin))" }}>
+                        <span
+                          className="font-semibold min-w-0 break-words"
+                          style={{ fontSize: `calc(${3.4 * contentSizeMultiplier}*var(--cqmin))`, lineHeight: 1.15 }}
+                        >
+                          {name}
+                        </span>
+                        <span
+                          className="font-semibold whitespace-nowrap flex-shrink-0"
+                          style={{ fontSize: `calc(${3 * contentSizeMultiplier}*var(--cqmin))` }}
+                        >
+                          {travel}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center" style={{ gap: "calc(0.6*var(--cqmin))" }}>
+                        {renderLegs(legs)}
+                      </div>
+                      <div style={{ fontSize: `calc(${2.4 * contentSizeMultiplier}*var(--cqmin))`, opacity: 0.85 }}>
+                        Departs {departure} · Arrives {arrival}
+                      </div>
                     </div>
                   );
                 }
@@ -633,16 +670,16 @@ export default function TransitDestinationPreview({
 
             {/* Legend Row */}
             <div
-              className={portrait
+              className={phone
                 ? "flex-shrink-0 flex justify-center"
                 : `flex-shrink-0 flex items-center justify-center ${getRowPadding()} ${mobileMode ? "py-2" : isEditor ? "py-3" : "py-[calc(1.5*var(--cqmin))]"} w-full`}
               style={{
                 backgroundColor: backgroundColor,
-                color: portrait ? readableTextColor(backgroundColor, tableHeaderTextColor) : tableHeaderTextColor,
-                ...(portrait && { fontSize: portraitText, lineHeight: 1.1, padding: cq(0.8) }),
+                color: phone ? readableTextColor(backgroundColor, tableHeaderTextColor) : tableHeaderTextColor,
+                ...(phone && { fontSize: phoneText, lineHeight: 1.1, padding: cq(0.8) }),
               }}
             >
-              <div className={portrait
+              <div className={phone
                 ? "grid grid-cols-[auto_auto_auto] gap-x-[calc(2*var(--cqmin))] gap-y-[calc(0.5*var(--cqmin))]"
                 : `flex items-center ${mobileMode ? "gap-3" : isEditor ? "gap-6" : "gap-[calc(4*var(--cqmin))]"} flex-wrap justify-center`}>
 
