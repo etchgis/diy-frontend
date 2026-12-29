@@ -102,6 +102,8 @@ export interface TransformedLeg {
   from?: { id: string; name: string };
   to?: { id: string; name: string };
   routeShortName?: string;
+  /** The name to show for the line: its short name, or the best name there is when it has none. */
+  routeName?: string;
   routeColor?: string;
   routeTextColor?: string;
   routeType?: number;
@@ -164,6 +166,34 @@ function formatSecondsAsTime(secondsSinceMidnight: number): string {
   return `${displayHours}:${displayMinutes} ${ampm}`;
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * Time of a trip as shown on a screen, for example "9:00 PM". The weekday comes first when the
+ * time falls on another date than today in the agency's time zone, for example "Fri 5:00 AM".
+ * serviceDate is YYYYMMDD; without one, only the time is shown. Seconds count from its midnight
+ * and can go past 24 hours.
+ */
+function formatTripTime(seconds: number, serviceDate: string, timeZone: string, now: Date): string {
+  const time = formatSecondsAsTime(seconds);
+  if (!/^\d{8}$/.test(serviceDate)) return time;
+  const [year, month, day] = [serviceDate.slice(0, 4), serviceDate.slice(4, 6), serviceDate.slice(6, 8)].map(Number);
+  const tripDay = new Date(Date.UTC(year, month - 1, day + Math.floor(seconds / 86400)));
+  const todayParts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: string) => todayParts.find((p) => p.type === type)?.value;
+  const today = `${part('year')}-${part('month')}-${part('day')}`;
+  return tripDay.toISOString().slice(0, 10) === today ? time : `${WEEKDAYS[tripDay.getUTCDay()]} ${time}`;
+}
+
+/**
+ * The name to show for a line. Many train lines have no short name, so the long name is used, then the
+ * agency name. " Branch" is left off the end to keep the label short.
+ */
+function lineName(route: SkidsTransitLeg['route']): string {
+  const longName = route.longName?.trim().replace(/ Branch$/i, '');
+  return route.shortName?.trim() || longName || route.agencyName?.trim() || '';
+}
+
 /**
  * Transform a Skids leg to the format expected by the UI
  */
@@ -192,6 +222,7 @@ function transformLeg(leg: SkidsLeg): TransformedLeg {
     mode: leg.route.mode,
     duration,
     routeShortName: leg.route.shortName,
+    routeName: lineName(leg.route),
     routeColor: leg.route.color?.replace(/^#/, ''),
     routeTextColor: leg.route.textColor?.replace(/^#/, ''),
     routeType: leg.route.type,
@@ -216,12 +247,26 @@ function formatDurationSeconds(durationInSeconds: number): string {
 }
 
 /**
+ * Arrival at the destination in seconds, for a trip with a ride: the end of the last ride plus the
+ * walk after it. Undefined for a trip without a ride.
+ */
+function arrivalAfterLastRide(legs: SkidsLeg[]): number | undefined {
+  let arrival: number | undefined;
+  for (const leg of legs) {
+    if (leg.type === 'transit') arrival = leg.alightTime;
+    else if (arrival != null) arrival += leg.duration;
+  }
+  return arrival;
+}
+
+/**
  * Transform a raw itinerary into a TransformedItinerary.
  */
 function transformItinerary(
   rawLegs: SkidsLeg[],
   arrivalTime: number | undefined,
   duration: number | undefined,
+  formatTime: (seconds: number) => string,
 ): TransformedItinerary | null {
   const allLegs = rawLegs.map(transformLeg);
   const filteredLegs = allLegs.filter((l) => l.duration >= 60 && !(l.mode === 'WALK' && l.duration < 240));
@@ -233,7 +278,7 @@ function transformItinerary(
       prev &&
       prev.mode !== 'WALK' &&
       leg.mode !== 'WALK' &&
-      prev.routeShortName === leg.routeShortName
+      prev.routeName === leg.routeName
     ) {
       acc[acc.length - 1] = {
         ...prev,
@@ -246,16 +291,19 @@ function transformItinerary(
     return [...acc, leg];
   }, []);
 
-  const routeStr = displayLegs.map((l) => (l.mode === 'WALK' ? 'Walk' : l.routeShortName)).join(' > ');
+  const routeStr = displayLegs.map((l) => (l.mode === 'WALK' ? 'Walk' : l.routeName)).join(' > ');
   const routeSignature = displayLegs
     .filter((l) => l.mode !== 'WALK' && l.routeShortName)
     .map((l) => l.routeShortName!);
 
   const firstTransitRaw = rawLegs.find((l) => l.type === 'transit') as SkidsTransitLeg | undefined;
   const departureSeconds = firstTransitRaw?.boardTime ?? (arrivalTime != null && duration != null ? arrivalTime - duration : undefined);
-  const departure = departureSeconds != null ? formatSecondsAsTime(departureSeconds) : null;
-  const arrival = arrivalTime != null ? formatSecondsAsTime(arrivalTime) : null;
-  const travel = duration != null ? formatDurationSeconds(duration) : null;
+  const departure = departureSeconds != null ? formatTime(departureSeconds) : null;
+  // The arrival time and duration from Skids end at the last stop, so the walk from there is added here.
+  const arrivalSeconds = arrivalAfterLastRide(rawLegs) ?? arrivalTime;
+  const travelSeconds = firstTransitRaw && arrivalSeconds != null ? arrivalSeconds - firstTransitRaw.boardTime : duration;
+  const arrival = arrivalSeconds != null ? formatTime(arrivalSeconds) : null;
+  const travel = travelSeconds != null ? formatDurationSeconds(travelSeconds) : null;
 
   return { routeSignature, route: routeStr || null, departure, arrival, travel, legs: displayLegs };
 }
@@ -268,7 +316,10 @@ function transformItinerary(
 export function transformSkidsResponse(
   response: SkidsResponse,
   destinations: { name: string; coordinates: { lat: number; lng: number } }[],
+  now: Date = new Date(),
 ): TransformedDestination[] {
+  const timeZone = response.metadata?.timezone || 'America/New_York';
+  const formatTime = (seconds: number) => formatTripTime(seconds, response.date ?? '', timeZone, now);
   return response.results.map((result, index) => {
     const destCoord = destinations[index]?.coordinates;
 
@@ -282,7 +333,7 @@ export function transformSkidsResponse(
         : [{ legs: result.legs || [], arrivalTime: result.arrivalTime, duration: result.duration }];
 
     const transformedItineraries = rawItineraries
-      .map((it) => transformItinerary(it.legs, it.arrivalTime, it.duration))
+      .map((it) => transformItinerary(it.legs, it.arrivalTime, it.duration, formatTime))
       .filter((it): it is TransformedItinerary => it !== null);
 
     if (transformedItineraries.length === 0) {

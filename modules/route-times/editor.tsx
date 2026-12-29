@@ -9,6 +9,7 @@ import { useLocalSaveStatus } from '@/hooks/useLocalSaveStatus';
 import { useImageUploadField } from '@/hooks/useImageUploadField';
 import { fetchRoutes } from '@/services/data-gathering/fetchRoutes';
 import { getNicknameSearchTerms } from '@/utils/routeNicknames';
+import { mergeRoutes, routesForSearch } from '@/utils/routeSearch';
 import { fetchCompleteRouteData } from '@/services/route-times/routeDataFetcher';
 import HtmlTextEditor from '@/components/shared-components/html-text-editor';
 
@@ -108,26 +109,10 @@ export default function RouteTimesSlide({
         ]);
         const fetched = allResults.flatMap(r => r.status === 'fulfilled' ? r.value : []);
 
-        const merged = [...routeCacheRef.current, ...fetched];
-        const deduped = [...new Map(merged.map(r => [r.route_id, r])).values()];
-        routeCacheRef.current = deduped;
-
-        const q = value.trim().toLowerCase();
-        const cacheMatches = deduped.filter(r =>
-          r.route_short_name?.toLowerCase().startsWith(q) ||
-          r.route_long_name?.toLowerCase().includes(q)
-        );
-
-        // Sort: exact short-name match first (the "nickname" case), then startsWith, then rest
-        cacheMatches.sort((a, b) => {
-          const aExact = a.route_short_name?.toLowerCase() === q;
-          const bExact = b.route_short_name?.toLowerCase() === q;
-          if (aExact !== bExact) return aExact ? -1 : 1;
-          const aStarts = a.route_short_name?.toLowerCase().startsWith(q);
-          const bStarts = b.route_short_name?.toLowerCase().startsWith(q);
-          if (aStarts !== bStarts) return aStarts ? -1 : 1;
-          return 0;
-        });
+        // The first answer is the one for the typed text. The others are for nicknames of a route.
+        const found = allResults[0].status === 'fulfilled' ? allResults[0].value : [];
+        routeCacheRef.current = mergeRoutes(routeCacheRef.current, fetched);
+        const cacheMatches = routesForSearch(routeCacheRef.current, found, value);
 
         if (cacheMatches.length > 0) {
           setFilteredRoutes(cacheMatches);
@@ -243,7 +228,7 @@ export default function RouteTimesSlide({
                       // Delay to allow click on dropdown items
                       setTimeout(() => setShowDropdown(false), 200);
                     }}
-                    placeholder="Search by route number or full name (e.g. E, 117, 8 Avenue Local…)"
+                    placeholder="Search by route or agency (e.g. E, 117, 8 Avenue Local, CDTA…)"
                   />
                   {showDropdown && (filteredRoutes.length > 0 || isSearching) && (
                     <ul className="absolute z-10 bg-white border rounded mt-1 w-full max-h-48 overflow-y-auto shadow-md">

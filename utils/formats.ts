@@ -9,6 +9,15 @@ export const formatTime = (timestamp: number): string => {
   return `${formattedHours}:${formattedMinutes} ${ampm}`;
 };
 
+// Time of a trip, with the weekday first when it is not today, for example "Fri 5:00 AM".
+export const formatTimeWithDay = (timestamp: number, now: Date = new Date()): string => {
+  const date = new Date(timestamp);
+  const time = formatTime(timestamp);
+  return date.toDateString() === now.toDateString()
+    ? time
+    : `${date.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+};
+
 // Calculate travel time
 export const formatDuration = (durationInSeconds: number): string => {
   const hours = Math.floor(durationInSeconds / 3600);

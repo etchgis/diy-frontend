@@ -1,7 +1,7 @@
 import { useGeneralStore } from "@/stores/general";
 import { fetchTransitData } from "./fetchTransitDestinationData";
 import { fetchSkidsTransitData } from "./fetchSkidsDestinationData";
-import { formatTime, formatDuration } from "@/utils/formats";
+import { formatTimeWithDay, formatDuration } from "@/utils/formats";
 
 // use Skids API by default, set to 'false' to use OTP
 const USE_SKIDS = process.env.NEXT_PUBLIC_USE_SKIDS !== 'false';
@@ -168,8 +168,8 @@ async function fetchOtpDestinations(
       return {
         name: destList[index].name,
         route: data.route || "N/A",
-        departure: data.startTime ? formatTime(data.startTime) : null,
-        arrival: data.endTime ? formatTime(data.endTime) : null,
+        departure: data.startTime ? formatTimeWithDay(data.startTime) : null,
+        arrival: data.endTime ? formatTimeWithDay(data.endTime) : null,
         travel: typeof data.duration !== "undefined" && data.duration !== null ? formatDuration(data.duration) : null,
         legs: Array.isArray(data.legs) ? data.legs : [],
         coordinates: destList[index].coordinates,

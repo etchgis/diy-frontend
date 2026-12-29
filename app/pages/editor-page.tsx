@@ -64,7 +64,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { SortableSlide } from "@/components/sortable-slide"
 import SlideSettingsModal from "@/components/slide-settings-modal"
 import { SetupSlides } from "@/services/setup"
-import { buildPublishPayload, sendPublishPayload, publish } from "@/services/publish"
+import { buildPublishPayload, sendPublishPayload } from "@/services/publish"
+import { changePublishPassword, checkPublishPassword, rememberPublishedPassword } from "@/services/publishPassword"
 import { computePublishDiff, hasAnyChanges, savePublishedScreens, formatScreenType, type PublishDiff } from "@/services/publishDiff"
 import { useTransitDestinationsStore } from "@/modules/transit-destinations/store"
 import { getDestinationData } from "@/services/data-gathering/getDestinationData"
@@ -262,6 +263,9 @@ export default function EditorPage() {
   const [isSettingPassword, setIsSettingPassword] = useState(false);
   const [isChangingFromTemp, setIsChangingFromTemp] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [checkingPassword, setCheckingPassword] = useState(false);
+  // The temporary password that was accepted, needed again to replace it.
+  const acceptedTempPassword = useRef("");
 
   const template = useGeneralStore((state) => state.template || '');
   const setTemplate = useGeneralStore((state) => state.setTemplate);
@@ -314,6 +318,8 @@ export default function EditorPage() {
   const publishPassword = useGeneralStore((state) => state.publishPassword || '');
   const setPublishPassword = useGeneralStore((state) => state.setPublishPassword);
   const isTempPassword = useGeneralStore((state) => state.isTempPassword ?? false);
+  const passwordOnServer = useGeneralStore((state) => state.passwordOnServer ?? false);
+  const hasPassword = passwordOnServer || !!publishPassword;
   const setIsTempPassword = useGeneralStore((state) => state.setIsTempPassword);
 
   const defaultBackgroundColor = useGeneralStore((state) => state.defaultBackgroundColor || '#192F51');
@@ -556,23 +562,25 @@ export default function EditorPage() {
     }
   }, []);
 
-  // On mount refresh publishPassword + isTempPassword from the backend so
-  useEffect(() => {
+  // Reads what the published set says about its password and admin settings.
+  const refreshPublishedState = () => {
     const shortcode = useGeneralStore.getState().shortcode;
     if (!shortcode) return;
     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
     if (!backendUrl) return;
-    fetch(`${backendUrl}/config/${shortcode}`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
+    return fetch(`${backendUrl}/config/${shortcode}`, { cache: 'no-store' })
+      .then(async (r) => {
+        const data = r.ok ? await r.json() : null;
+        // The person may have moved on to another set while this was loading.
+        if (useGeneralStore.getState().shortcode !== shortcode) return;
+        if (r.status === 404) useGeneralStore.getState().setPasswordOnServer(false);
         if (!data) return;
-        const { setPublishPassword, setIsTempPassword, setAdminSettings } = useGeneralStore.getState();
-        setPublishPassword(data.publishPassword || '');
-        setIsTempPassword(data.isTempPassword === true);
-        setAdminSettings(data.adminSettings && typeof data.adminSettings === 'object' ? data.adminSettings : undefined);
+        rememberPublishedPassword(data);
+        useGeneralStore.getState().setAdminSettings(data.adminSettings && typeof data.adminSettings === 'object' ? data.adminSettings : undefined);
       })
       .catch(() => {});
-  }, []);
+  };
+  useEffect(() => { void refreshPublishedState(); }, []);
 
   // Auto-create the first slide (transit-destinations) only for truly new screens
   const hasAutoCreatedSlide = useRef(false);
@@ -784,7 +792,7 @@ export default function EditorPage() {
     setPendingPublishPayload(payload);
     setCurrentDiff(computePublishDiff(payload.screens, payload.footer));
 
-    if (!publishPassword) {
+    if (!hasPassword) {
       setIsSettingPassword(true);
     } else {
       setIsSettingPassword(false);
@@ -795,7 +803,53 @@ export default function EditorPage() {
     setShowPasswordModal(true);
   };
 
+  // Used when the server holds the password: it checks what was typed and saves a new one.
+  const publishWithServerPassword = async () => {
+    const shortcode = useGeneralStore.getState().shortcode || '';
+    if (isChangingFromTemp) {
+      if (!passwordInput.trim()) {
+        setErrorMessage("Password cannot be empty.");
+        return;
+      }
+      const changed = await changePublishPassword(shortcode, acceptedTempPassword.current, passwordInput);
+      if (!changed.ok) {
+        setErrorMessage(changed.message);
+        return;
+      }
+      acceptedTempPassword.current = "";
+      setIsTempPassword(false);
+      setIsChangingFromTemp(false);
+    } else {
+      const checked = await checkPublishPassword(shortcode, passwordInput);
+      if (!checked.ok) {
+        setErrorMessage(checked.message);
+        return;
+      }
+      if (checked.isTempPassword) {
+        acceptedTempPassword.current = passwordInput;
+        setIsChangingFromTemp(true);
+        setPasswordInput("");
+        setErrorMessage("");
+        return;
+      }
+    }
+    setErrorMessage("");
+    setShowPasswordModal(false);
+    handlePublishingStep(pendingPublishPayload);
+  };
+
   const handlePublish = async () => {
+    if (passwordOnServer) {
+      if (checkingPassword) return;
+      setCheckingPassword(true);
+      try {
+        await publishWithServerPassword();
+      } finally {
+        setCheckingPassword(false);
+      }
+      return;
+    }
+
     if (isSettingPassword || isChangingFromTemp) {
       if (!passwordInput.trim()) {
         setErrorMessage("Password cannot be empty.");
@@ -848,8 +902,9 @@ export default function EditorPage() {
     setPublishUrl("");
 
     try {
-      const response = await sendPublishPayload(payload);
+      const response = await sendPublishPayload(payload, passwordInput);
       savePublishedScreens(payload.screens, payload.footer);
+      void refreshPublishedState();
       setPublishStatus("success");
       setPublishMessage("Mobility Screen published successfully!");
       setPublishUrl(response.url);
@@ -1649,7 +1704,7 @@ export default function EditorPage() {
             </button>
 
             <h2 className={`text-xl font-semibold ${
-              !isChangingFromTemp && !isSettingPassword && publishPassword && (!currentDiff || !hasAnyChanges(currentDiff))
+              !isChangingFromTemp && !isSettingPassword && hasPassword && (!currentDiff || !hasAnyChanges(currentDiff))
                 ? 'mb-5'
                 : 'mb-1'
             }`}>
@@ -1658,7 +1713,7 @@ export default function EditorPage() {
             {isChangingFromTemp && (
               <p className="mb-4 text-[#7e807f] text-sm">Your temporary password was accepted. Please set a permanent password to continue.</p>
             )}
-            {!isChangingFromTemp && !publishPassword && (
+            {!isChangingFromTemp && !hasPassword && (
               <p className="mb-4 text-[#7e807f] text-sm">Save this password somewhere safe</p>
             )}
 
@@ -1710,7 +1765,7 @@ export default function EditorPage() {
                 }}
               >
 
-                {isChangingFromTemp ? 'Set Password & Publish' : publishPassword ? 'Continue' : 'Set Password'}
+                {isChangingFromTemp ? 'Set Password & Publish' : hasPassword ? 'Continue' : 'Set Password'}
               </Button>
             </div>
           </div>

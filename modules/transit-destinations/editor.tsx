@@ -9,7 +9,7 @@ import { useGeneralStore } from "@/stores/general"
 import { useLocalSaveStatus } from "@/hooks/useLocalSaveStatus"
 import { fetchTransitData } from "@/services/data-gathering/fetchTransitDestinationData"
 import { fetchSkidsTransitData } from "@/services/data-gathering/fetchSkidsDestinationData"
-import { formatTime, formatDuration } from "@/utils/formats"
+import { formatTimeWithDay, formatDuration } from "@/utils/formats"
 import { getDestinationData } from "@/services/data-gathering/getDestinationData"
 
 const MAX_DESTINATIONS = 5;
@@ -630,8 +630,8 @@ export default function TransitDestinationSlide({ slideId, handleDelete, handleP
           enrichedDestination = {
             name: newDestination.name,
             route: result.route || "N/A",
-            departure: formatTime(result.startTime),
-            arrival: formatTime(result.endTime),
+            departure: formatTimeWithDay(result.startTime),
+            arrival: formatTimeWithDay(result.endTime),
             travel: formatDuration(result.duration),
             legs: result.legs,
             coordinates: newDestination.coordinates,
@@ -649,8 +649,8 @@ export default function TransitDestinationSlide({ slideId, handleDelete, handleP
         enrichedDestination = {
           name: newDestination.name,
           route: result.route || "N/A",
-          departure: formatTime(result.startTime),
-          arrival: formatTime(result.endTime),
+          departure: formatTimeWithDay(result.startTime),
+          arrival: formatTimeWithDay(result.endTime),
           travel: formatDuration(result.duration),
           legs: result.legs,
           coordinates: newDestination.coordinates,

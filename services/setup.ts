@@ -1,3 +1,4 @@
+import { rememberPublishedPassword } from '@/services/publishPassword';
 import { useTransitDestinationsStore } from "@/modules/transit-destinations/store";
 import { useFixedRouteStore } from "@/modules/fixed-routes/store";
 import { useQRStore } from '@/modules/qr/store';
@@ -222,8 +223,6 @@ async function importData(setup: any) {
     setShortcode,
     setRotationInterval,
     setResolution,
-    setPublishPassword,
-    setIsTempPassword,
     setDefaultBackgroundColor,
     setDefaultTitleColor,
     setDefaultTextColor,
@@ -239,8 +238,7 @@ async function importData(setup: any) {
   setRotationInterval(setup.rotationInterval || 20);
   if (setup.resolution) setResolution(setup.resolution);
   if (setup.logoBaseHeight != null) setLogoBaseHeight(setup.logoBaseHeight);
-  setPublishPassword(setup.publishPassword || '');
-  setIsTempPassword(setup.isTempPassword === true);
+  rememberPublishedPassword(setup);
 
   // Restore default styling settings
   if (setup.defaultBackgroundColor) {

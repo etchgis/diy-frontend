@@ -24,6 +24,7 @@ import { getDestinationData } from '@/services/data-gathering/getDestinationData
 import { SetupSlides } from '@/services/setup';
 import { hideBrokenImages, reportMissingImages } from '@/lib/uploadedImages';
 import { buildRouteLineNameMap, arrivalRouteLabel } from '@/utils/routeLineNames';
+import { arrivalsFrom, byScheduledTime, namedServices, uniqueArrivals } from '@/utils/uniqueArrivals';
 import { useFixedRouteStore } from '@/modules/fixed-routes/store';
 import { useGeneralStore } from '@/stores/general';
 import { ResolutionFrame } from '@/components/resolution-frame';
@@ -382,6 +383,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
     for (const slide of fixedRouteSlides) {
       const currentState = useFixedRouteStore.getState().slides;
       const selectedStop = currentState[slide.id]?.selectedStop;
+      const additionalStops = currentState[slide.id]?.additionalStops;
       const serviceSelections = currentState[slide.id]?.serviceSelections;
       const columnMode = currentState[slide.id]?.columnMode;
       const columnServiceSelections = currentState[slide.id]?.columnServiceSelections;
@@ -428,10 +430,14 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         const allArrivals: any[] = [];
         const servingRoutesByService: Record<string, any[]> = {};
         let serverErrorCount = 0;
+        let unknownStopCount = 0;
         for (const q of queries) {
           try {
             const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
-            if (!data) console.warn('[STOP ARRIVALS] No data returned for stop', q.stopId, '(likely 4xx from API)');
+            if (!data) {
+              unknownStopCount++;
+              console.warn('[STOP ARRIVALS] No data returned for stop', q.stopId, '(likely 4xx from API)');
+            }
             const tagged = (data?.trains || []).map((item: any) => ({
               destination: item.destination,
               routeId: item.routeId,
@@ -464,7 +470,9 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           }
         }
 
-        if (serverErrorCount > 0 && serverErrorCount === queries.length) {
+        if (serverErrorCount + unknownStopCount === queries.length) {
+          // Services and stops that are all unknown have no times, so earlier ones are cleared. After a server error they stay.
+          if (unknownStopCount === queries.length) setScheduleData(slide.id, []);
           // All queries failed — only show the error banner if there's no cached data to fall back on
           const existingData = useFixedRouteStore.getState().slides[slide.id]?.scheduleData;
           if (!existingData?.length) setFixedRouteDataError(slide.id, true);
@@ -472,46 +480,17 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           continue;
         }
 
-        const DEDUP_WINDOW_MS = 7 * 60 * 1000;
-        const rtArrivals = allArrivals.filter((a) => a.isRealtime);
-        const schedArrivals = allArrivals.filter((a) => !a.isRealtime);
-
-        const uniqueArrivals: any[] = [];
-        const seenRtKey = new Set<string>();
-        for (const arr of rtArrivals) {
-          const key = `${arr.routeShortName}|${arr.destination}|${arr.arrivalScheduledTimestamp ?? arr.timestamp}`;
-          if (seenRtKey.has(key)) continue;
-          seenRtKey.add(key);
-          uniqueArrivals.push(arr);
-        }
-        for (const arr of schedArrivals) {
-          const arrTs = arr.arrivalScheduledTimestamp ?? arr.timestamp ?? 0;
-          const hasRtCover = rtArrivals.some((rt) => {
-            const rtTs = rt.arrivalScheduledTimestamp ?? rt.timestamp ?? 0;
-            return (
-              rt.routeShortName === arr.routeShortName &&
-              rt.destination === arr.destination &&
-              Math.abs(rtTs - arrTs) <= DEDUP_WINDOW_MS
-            );
-          });
-          if (!hasRtCover) uniqueArrivals.push(arr);
-        }
-
-        uniqueArrivals.sort((a, b) => {
-          const aTs = a.arrivalScheduledTimestamp ?? a.timestamp ?? 0;
-          const bTs = b.arrivalScheduledTimestamp ?? b.timestamp ?? 0;
-          return aTs - bTs;
-        });
-
         // Apply minimum arrival offset
         const offsetMs = minArrivalMinutes * 60 * 1000;
+        const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
         const offsetArrivals = offsetMs > 0
-          ? uniqueArrivals.filter(arr => (arr.timestamp || 0) - Date.now() >= offsetMs)
-          : uniqueArrivals;
+          ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
+          : allArrivals;
 
         let filteredArrivals: any[];
         if (columnMode && columnServiceSelections) {
-          filteredArrivals = offsetArrivals;
+          // The preview filters each column and removes repeated departures within it.
+          filteredArrivals = [...offsetArrivals].sort(byScheduledTime);
         } else {
           const routeFiltered = offsetArrivals.filter(arr => {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
@@ -527,10 +506,10 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
             }
             return false;
           });
-          filteredArrivals = routeFiltered.filter(arr => {
+          filteredArrivals = uniqueArrivals(routeFiltered.filter(arr => {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
             return matchesHeadsign(arr, selection);
-          });
+          }), services);
         }
 
         const cap = (columnMode && columnServiceSelections) ? Infinity : MAX_ARRIVALS_PER_SLIDE;
@@ -553,7 +532,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
 
         const displayArrivals = limitedArrivals.map((arr: any) => {
           const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
-          return label === arr.routeShortName ? arr : { ...arr, routeShortName: label };
+          return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
         });
 
         setScheduleData(slide.id, displayArrivals);
@@ -610,7 +589,9 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
       const hasExistingRouteData = !!slideData.routeData?.length;
       const hasPatternData = !!slideData.patternData;
       try {
-        if (!hasExistingRouteData) setRouteTimesIsLoading(slide.id, true);
+        if (!hasExistingRouteData) {
+          setRouteTimesIsLoading(slide.id, true);
+        }
 
         const result = await fetchCompleteRouteData(slideData.selectedRoute, hasPatternData);
 
