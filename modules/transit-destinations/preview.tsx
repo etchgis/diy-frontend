@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { use, useEffect, type CSSProperties } from "react";
 import Footer from "@/components/shared-components/footer";
 import { useFrameSize } from "@/components/resolution-frame";
+import { DARK_TEXT, readableTextColor } from "./contrast";
+
+// A length on the slide. 2.5 units of text are 12 pixels high on a phone 360 pixels wide.
+const cq = (units: number) => `calc(${units}*var(--cqmin))`;
 
 export default function TransitDestinationPreview({
   slideId,
@@ -206,16 +210,69 @@ export default function TransitDestinationPreview({
     return "text-[calc(2.5*var(--cqmin))]";
   };
 
+  const portraitText = cq(2.5);
+  const legendItem = portrait ? "flex items-center gap-[calc(0.4*var(--cqmin))] whitespace-nowrap" : "flex items-center gap-1";
+
   const getLegendIconSize = () => {
+    if (portrait) return { width: cq(3.2), height: cq(3.2) };
     if (mobileMode) return { width: "24px", height: "24px" };
     if (isEditor) return { width: "35px", height: "35px" };
     return { width: "calc(5*var(--cqmin))", height: "calc(5*var(--cqmin))" };
   };
 
   const getLegendTextSize = () => {
+    if (portrait) return "";
     if (mobileMode) return "text-xs";
     if (isEditor) return "text-sm";
     return "text-[calc(3*var(--cqmin))]";
+  };
+
+  // The icons are white. On a row with dark text they are drawn in black.
+  const iconFilter = (textColor: string) => textColor === DARK_TEXT ? "brightness(0)" : undefined;
+
+  // Each part of the trip is one block, so a long trip wraps between parts.
+  const renderPortraitLegs = (legs: any[], textColor: string) => {
+    if (!legs.length) return "No transit option available";
+    const visible = legs.filter(leg => !(leg.mode === "WALK" && leg.duration <= 240));
+    const icons: Record<string, string> = {
+      WALK: "/images/walking-man.png",
+      "LIGHT RAIL": "/images/rail-icon.png",
+      SUBWAY: "/images/subway-icon.png",
+    };
+
+    return visible.map((leg, index) => {
+      const rail = leg.mode === "RAIL";
+      const icon = rail ? getRailIcon(leg.agencyId) : icons[leg.mode] || "/images/bus-icon.png";
+      return (
+        <div
+          key={index}
+          className="flex flex-none items-center whitespace-nowrap"
+          style={{ gap: cq(0.8) }}
+        >
+          <div className="flex flex-col items-start">
+            <div className="flex items-center" style={{ gap: cq(0.5) }}>
+              <img src={icon} alt="" style={{ width: cq(3.2), height: cq(3.2), filter: iconFilter(textColor) }} />
+              {leg.mode !== "WALK" && (
+                <span
+                  className="rounded"
+                  style={{
+                    padding: `${cq(0.1)} ${cq(0.6)}`,
+                    backgroundColor: leg.routeColor ? `#${leg.routeColor}` : "white",
+                    color: leg.routeTextColor ? `#${leg.routeTextColor}` : "black",
+                  }}
+                >
+                  {rail ? formatRailName(leg) : formatRouteName(leg)}
+                </span>
+              )}
+            </div>
+            <span>{leg.duration ? formatDuration(leg.duration) : "-"}</span>
+          </div>
+          {index < visible.length - 1 && (
+            <img src="/images/right-arrow.png" alt="" style={{ width: cq(2), height: cq(2), filter: iconFilter(textColor) }} />
+          )}
+        </div>
+      );
+    });
   };
 
   const renderLegs = (legs: any[]) =>
@@ -501,37 +558,35 @@ export default function TransitDestinationPreview({
                 const legs = dest.legs && dest.legs.length > 0 ? dest.legs : [];
 
                 if (portrait) {
+                  const background = index % 2 === 0 ? rowColor : alternateRowColor;
+                  const preferred = index % 2 === 0 ? tableTextColor : alternateRowTextColor;
+                  const textColor = readableTextColor(background, preferred);
                   return (
                     <div
                       key={index}
-                      className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden"
+                      className="flex-auto flex flex-col justify-center"
                       style={{
-                        backgroundColor: index % 2 === 0 ? rowColor : alternateRowColor,
-                        color: index % 2 === 0 ? tableTextColor : alternateRowTextColor,
-                        padding: "calc(1*var(--cqmin)) calc(2*var(--cqmin))",
-                        gap: "calc(0.8*var(--cqmin))",
+                        backgroundColor: background,
+                        color: textColor,
+                        fontSize: portraitText,
+                        lineHeight: 1.12,
+                        padding: `${cq(0.4)} ${cq(2)}`,
+                        gap: cq(0.6),
                       }}
                     >
-                      <div className="flex items-baseline justify-between" style={{ gap: "calc(2*var(--cqmin))" }}>
+                      <div className="flex items-baseline justify-between font-semibold" style={{ gap: cq(1), lineHeight: 1.1 }}>
                         <span
-                          className="font-semibold min-w-0 break-words"
-                          style={{ fontSize: `calc(${3.4 * contentSizeMultiplier}*var(--cqmin))`, lineHeight: 1.15 }}
+                          className="min-w-0 break-words"
+                          style={{ fontSize: cq(Math.max(2.4, Math.min(3.2, 3.4 * contentSizeMultiplier))) }}
                         >
                           {name}
                         </span>
-                        <span
-                          className="font-semibold whitespace-nowrap flex-shrink-0"
-                          style={{ fontSize: `calc(${3 * contentSizeMultiplier}*var(--cqmin))` }}
-                        >
-                          {travel}
-                        </span>
+                        <span className="whitespace-nowrap" style={{ fontSize: cq(2.9) }}>{travel}</span>
                       </div>
-                      <div className="flex flex-wrap items-center" style={{ gap: "calc(0.6*var(--cqmin))" }}>
-                        {renderLegs(legs)}
+                      <div className="flex flex-wrap items-center" style={{ rowGap: cq(0.5), columnGap: cq(0.8) }}>
+                        {renderPortraitLegs(legs, textColor)}
                       </div>
-                      <div style={{ fontSize: `calc(${2.4 * contentSizeMultiplier}*var(--cqmin))`, opacity: 0.85 }}>
-                        Departs {departure} · Arrives {arrival}
-                      </div>
+                      <div>Departs {departure} · Arrives {arrival}</div>
                     </div>
                   );
                 }
@@ -578,16 +633,21 @@ export default function TransitDestinationPreview({
 
             {/* Legend Row */}
             <div
-              className={`flex-shrink-0 flex items-center justify-center ${getRowPadding()} ${mobileMode ? "py-2" : isEditor ? "py-3" : "py-[calc(1.5*var(--cqmin))]"} w-full`}
+              className={portrait
+                ? "flex-shrink-0 flex justify-center"
+                : `flex-shrink-0 flex items-center justify-center ${getRowPadding()} ${mobileMode ? "py-2" : isEditor ? "py-3" : "py-[calc(1.5*var(--cqmin))]"} w-full`}
               style={{
                 backgroundColor: backgroundColor,
-                color: tableHeaderTextColor,
+                color: portrait ? readableTextColor(backgroundColor, tableHeaderTextColor) : tableHeaderTextColor,
+                ...(portrait && { fontSize: portraitText, lineHeight: 1.1, padding: cq(0.8) }),
               }}
             >
-              <div className={`flex items-center ${mobileMode ? "gap-3" : isEditor ? "gap-6" : "gap-[calc(4*var(--cqmin))]"} flex-wrap justify-center`}>
+              <div className={portrait
+                ? "grid grid-cols-[auto_auto_auto] gap-x-[calc(2*var(--cqmin))] gap-y-[calc(0.5*var(--cqmin))]"
+                : `flex items-center ${mobileMode ? "gap-3" : isEditor ? "gap-6" : "gap-[calc(4*var(--cqmin))]"} flex-wrap justify-center`}>
 
                 {/* Walk */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/walking-man.png"
                     alt="Walk"
@@ -596,7 +656,7 @@ export default function TransitDestinationPreview({
                   <span className={getLegendTextSize()}>Walk</span>
                 </div>
                 {/* Bus */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/bus-icon.png"
                     alt="Bus"
@@ -605,7 +665,7 @@ export default function TransitDestinationPreview({
                   <span className={getLegendTextSize()}>Bus</span>
                 </div>
                 {/* Subway */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/subway-icon.png"
                     alt="Subway"
@@ -614,7 +674,7 @@ export default function TransitDestinationPreview({
                   <span className={getLegendTextSize()}>Subway</span>
                 </div>
                 {/* LIRR Light Rail */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/lirr-rail-icon.png"
                     alt="Light Rail"
@@ -624,7 +684,7 @@ export default function TransitDestinationPreview({
                 </div>
 
                 {/* Metro North Light Rail */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/mn-rail-icon.png"
                     alt="Light Rail"
@@ -634,7 +694,7 @@ export default function TransitDestinationPreview({
                 </div>
 
                 {/* Amtrack Light Rail */}
-                <div className="flex items-center gap-1">
+                <div className={legendItem}>
                   <img
                     src="/images/amtrack-rail-icon.png"
                     alt="Light Rail"
