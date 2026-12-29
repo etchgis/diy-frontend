@@ -8,7 +8,27 @@ import { useResScale } from "@/hooks/useResScale";
 import { usePathname } from "next/navigation";
 import HtmlTextEditor from "@/components/shared-components/html-text-editor";
 
-export default function QRSlidePreview({ slideId, previewMode = false }: { slideId: string; previewMode?: boolean }) {
+function toLinkHref(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    return ["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol) ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function QRSlidePreview({
+  slideId,
+  previewMode = false,
+  interactive = false,
+}: {
+  slideId: string;
+  previewMode?: boolean;
+  interactive?: boolean;
+}) {
   const text = useQRStore((state) => state.slides[slideId]?.text || "");
   const setText = useQRStore((state) => state.setText);
   const url = useQRStore((state) => state.slides[slideId]?.url || "");
@@ -41,6 +61,8 @@ export default function QRSlidePreview({ slideId, previewMode = false }: { slide
 
   const containerSize = isEditor ? `${2 * qrSize}rem` : `calc(${qrSize * 8}*var(--cqh))`;
   const qrPixelSize = 32 * qrSize;
+  const href = interactive && !isEditor ? toLinkHref(url) : null;
+  const linkProps = href ? { href, target: "_blank", rel: "noopener noreferrer" } : null;
 
   return (
     <div
@@ -74,7 +96,11 @@ export default function QRSlidePreview({ slideId, previewMode = false }: { slide
               height: containerSize,
             }}
           >
-            {url ? (
+            {url && linkProps ? (
+              <a {...linkProps} aria-label="Open link" className="block w-full h-full">
+                <QRCode value={url} size={qrPixelSize} style={{ width: "100%", height: "100%" }} />
+              </a>
+            ) : url ? (
               <QRCode value={url} size={qrPixelSize} style={{ width: "100%", height: "100%" }} />
             ) : (
               <div className="text-gray-400" style={{ fontSize: isEditor ? "0.875rem" : "calc(3*var(--cqh))" }}>No QR Code Data</div>
@@ -100,6 +126,19 @@ export default function QRSlidePreview({ slideId, previewMode = false }: { slide
             <div className="rich-text-content" dangerouslySetInnerHTML={{ __html: text || "" }} />
           )}
         </div>
+        {linkProps && (
+          <a
+            {...linkProps}
+            className="inline-block font-semibold rounded-full bg-white text-[#192F51] no-underline"
+            style={{
+              marginTop: "calc(3*var(--cqh))",
+              padding: "calc(1.5*var(--cqh)) calc(5*var(--cqh))",
+              fontSize: "calc(3*var(--cqh))",
+            }}
+          >
+            Open link
+          </a>
+        )}
       </div>
 
       {/* Footer */}
