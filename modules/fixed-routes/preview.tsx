@@ -1050,9 +1050,10 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
               className="flex-shrink-0"
               style={{
                 padding: isEditor ? "2px 12px" : "0 calc(1.5*var(--cqw))",
+                // Large list text does not make this line larger, so the rows keep their height.
                 fontSize: isEditor
-                  ? `${12 * contentSizeMultiplier}px`
-                  : `calc(${2.5 * contentSizeMultiplier}*var(--cqmin))`,
+                  ? `${12 * Math.min(1, contentSizeMultiplier)}px`
+                  : `calc(${2.5 * Math.min(1, contentSizeMultiplier)}*var(--cqmin))`,
                 lineHeight: 1.2,
               }}
             >
