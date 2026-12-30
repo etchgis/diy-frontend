@@ -13,7 +13,7 @@ import ImageOnlyPreview from '@/modules/image-only/preview';
 import WeatherPreview from '@/modules/weather/preview';
 import { fetchWeatherData } from '@/services/data-gathering/fetchWeatherData';
 import { fetchCitibikeData } from '@/services/data-gathering/fetchCitibikeData';
-import { fetchStopData } from '@/services/data-gathering/fetchStopData';
+import { fetchStopData, upcomingArrivals } from '@/services/data-gathering/fetchStopData';
 import { matchesHeadsign } from '@/lib/stop-arrivals-filters';
 import TrafficCorridorPreview from '@/modules/traffic-corridor/preview';
 import TrafficCongestionPreview from '@/modules/traffic-congestion/preview';
@@ -24,6 +24,7 @@ import { getDestinationData } from '@/services/data-gathering/getDestinationData
 import { SetupSlides } from '@/services/setup';
 import { hideBrokenImages, reportMissingImages } from '@/lib/uploadedImages';
 import { buildRouteLineNameMap, arrivalRouteLabel } from '@/utils/routeLineNames';
+import { namedServices } from '@/utils/uniqueArrivals';
 import { useFixedRouteStore } from '@/modules/fixed-routes/store';
 import { useGeneralStore } from '@/stores/general';
 import { ResolutionFrame } from '@/components/resolution-frame';
@@ -422,6 +423,12 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         continue;
       }
 
+      const hasRowsLeft = () => {
+        const { scheduleData, additionalStops, minArrivalMinutes } = useFixedRouteStore.getState().slides[slide.id] ?? {};
+        const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
+        return upcomingArrivals(scheduleData ?? [], Date.now(), services, minArrivalMinutes ?? 0, !!(columnMode && columnServiceSelections)).length > 0;
+      };
+
       setFixedRouteIsLoading(slide.id, true);
       try {
         const allArrivals: any[] = [];
@@ -452,6 +459,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
               status: item.status,
               _sourceService: q.serviceId,
               _queryStopId: q.stopId,
+              receivedAt: Date.now(),
             }));
             allArrivals.push(...tagged);
             if (data?.routes?.length) {
@@ -471,8 +479,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           // Services and stops that are all unknown have no times, so earlier ones are cleared. After a server error they stay.
           if (unknownStopCount === queries.length) setScheduleData(slide.id, []);
           // All queries failed — only show the error banner if there's no cached data to fall back on
-          const existingData = useFixedRouteStore.getState().slides[slide.id]?.scheduleData;
-          if (!existingData?.length) setFixedRouteDataError(slide.id, true);
+          if (!hasRowsLeft()) setFixedRouteDataError(slide.id, true);
           setFixedRouteIsLoading(slide.id, false);
           continue;
         }
@@ -525,8 +532,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         console.log(`[DATA UPDATE] Fixed route data updated for slide ${slide.id}:`, displayArrivals);
       } catch (error) {
         console.error(`[DATA UPDATE] Error fetching fixed route data for slide ${slide.id}:`, error);
-        const existingData = useFixedRouteStore.getState().slides[slide.id]?.scheduleData;
-        if (!existingData?.length) setFixedRouteDataError(slide.id, true);
+        if (!hasRowsLeft()) setFixedRouteDataError(slide.id, true);
         setFixedRouteIsLoading(slide.id, false);
       }
     }

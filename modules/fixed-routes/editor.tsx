@@ -1351,6 +1351,7 @@ export default function StopArrivalsSlide({
             status: item.status,
             _sourceService: q.serviceId,
             _queryStopId: q.stopId,
+            receivedAt: Date.now(),
           }));
           allArrivals.push(...tagged);
         } catch (err) {
@@ -1407,8 +1408,8 @@ export default function StopArrivalsSlide({
       let filteredArrivals: any[];
 
       if (columnMode && columnServiceSelections) {
-        // The preview filters each column and removes repeated departures within it.
-        filteredArrivals = [...offsetArrivals].sort(byScheduledTime);
+        // The preview filters each column and removes past and repeated departures within it.
+        filteredArrivals = [...allArrivals].sort(byScheduledTime);
       } else {
         const routeFilteredArrivals = offsetArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);

@@ -59,13 +59,20 @@ function formatSmartDuration(arrivalTimestamp: number, currentTime: number): str
   }
 }
 
-// Always start from the last answer. An early train may still be due by schedule.
+/** The rows of one list that a slide still shows, given the minimum number of minutes set for it. */
+export function rowsToShow(rows: any[], now: number, services: NamedService[], minimum: number) {
+  return arrivalsFrom(rows, services, now + minimum * 60000, !minimum);
+}
+
+/**
+ * The rows of the last answer as they read now. A live time counts for five minutes, then the schedule does.
+ * Two columns are cut separately, so for them this gives every row as long as one is still to come.
+ */
 export function upcomingArrivals(
-  rows: any[], receivedAt: number, now: number, services: NamedService[], minimum: number, columns: boolean
+  rows: any[], now: number, services: NamedService[], minimum: number, columns: boolean
 ) {
-  const fresh = now - receivedAt <= 5 * 60000;
   const timed = rows.map(row => {
-    const isRealtime = fresh && row.isRealtime;
+    const isRealtime = row.isRealtime && now - row.receivedAt <= 5 * 60000;
     const scheduled = row.arrivalScheduledTimestamp;
     const timestamp = isRealtime ? row.timestamp : scheduled;
     return {
@@ -77,15 +84,16 @@ export function upcomingArrivals(
       status: findStatus(isRealtime, timestamp, scheduled, now),
     };
   });
-  // Keep the original rounded cutoff for fresh schedules with no minimum.
-  const upcoming = arrivalsFrom(timed, services, now + minimum * 60000, fresh && !minimum);
-  if (columns) return upcoming.sort(byScheduledTime);
-  return uniqueArrivals(upcoming, services).slice(0, MAX_ARRIVALS_PER_SLIDE);
+  if (columns) {
+    const anyLeft = timed.some(row => rowsToShow([row], now, services, minimum).length);
+    return anyLeft ? timed.sort(byScheduledTime) : [];
+  }
+  return uniqueArrivals(rowsToShow(timed, now, services, minimum), services).slice(0, MAX_ARRIVALS_PER_SLIDE);
 }
 
-function shownTime(train: any): number {
-  return train.realtime && Number.isFinite(train.arrive) ? train.arrive : train.arriveScheduled;
-}
+const isLive = (train: any): boolean => !!train.realtime && Number.isFinite(train.arrive) && train.arrive > 0;
+
+const shownTime = (train: any): number => isLive(train) ? train.arrive : train.arriveScheduled;
 
 function formatBusData(data: any, keepEarlyDepartures: boolean) {
   const currentTime = Date.now();
@@ -93,7 +101,7 @@ function formatBusData(data: any, keepEarlyDepartures: boolean) {
 
   const arrivals = data.arrivals.filter((train: any) => {
     const time = shownTime(train);
-    if (train.realtime) {
+    if (isLive(train)) {
       // Keep early departures until we can remove their scheduled copies.
       if (time < currentTime && !(keepEarlyDepartures && train.arriveScheduled >= currentTime)) return false;
     } else if (Math.round((time - currentTime) / 1000) < 0) return false;
@@ -171,9 +179,9 @@ function formatBusData(data: any, keepEarlyDepartures: boolean) {
       arrivalTime: formatTime(Math.round(shownTime(train))),
       arrivalTimestamp: Math.round(shownTime(train)),
       arrivalScheduledTimestamp: Math.round(train.arriveScheduled),
-      isRealtime: !!train.realtime,
+      isRealtime: isLive(train),
       arrival: formatSmartDuration(shownTime(train), currentTime),
-      status: findStatus(train.realtime, shownTime(train), train.arriveScheduled, currentTime),
+      status: findStatus(isLive(train), shownTime(train), train.arriveScheduled, currentTime),
     })),
   };
 }

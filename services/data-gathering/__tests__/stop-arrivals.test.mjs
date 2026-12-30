@@ -11,7 +11,7 @@ const hooks = registerHooks({
     return next(name, context);
   },
 });
-const { fetchStopData, upcomingArrivals } = await import('../fetchStopData.ts');
+const { fetchStopData, rowsToShow, upcomingArrivals } = await import('../fetchStopData.ts');
 hooks.deregister();
 
 const at = (hour, minute, day = 24) => new Date(2026, 11, day, hour, minute).getTime();
@@ -84,7 +84,7 @@ test('a second feed cannot bring back an early train even with no minimum', asyn
     ...r, timestamp: r.arrivalTimestamp, _sourceService: services[i].serviceId,
   }));
   assert.equal(arrivals.length, 2);
-  assert.deepEqual(arrivalsFrom(arrivals, services), []);
+  assert.deepEqual(arrivalsFrom(arrivals, services, at(18, 12), true), []);
   assert.deepEqual(arrivalsFrom(arrivals, services, at(18, 17)), []);
 });
 
@@ -93,17 +93,17 @@ const start = at(18, 0);
 const after = n => start + n * minute;
 const row = (scheduled, timestamp, routeShortName = 'A') => ({
   arrivalScheduledTimestamp: scheduled, timestamp: timestamp ?? scheduled,
-  isRealtime: timestamp != null, routeShortName,
+  isRealtime: timestamp != null, routeShortName, receivedAt: start,
 });
 const display = (rows, n, minimum = 0, received = 0) =>
-  upcomingArrivals(rows, after(received), after(n), [], minimum, false)
+  upcomingArrivals(rows.map(r => ({ ...r, receivedAt: after(received) })), after(n), [], minimum, false)
     .map(r => [r.time, r.duration, r.status]);
 
 test('a stopped feed stays live at four and five minutes, uses schedule at six and recovers', () => {
   const rows = [row(after(10), after(21)), row(after(5), after(16), 'B')];
   assert.deepEqual(display(rows, 4), [['6:16 PM', '12 min', 'Delayed'], ['6:21 PM', '17 min', 'Delayed']]);
   assert.deepEqual(display(rows, 5), [['6:16 PM', '11 min', 'Delayed'], ['6:21 PM', '16 min', 'Delayed']]);
-  assert.deepEqual(display(rows, 5 + 1 / minute), [['6:10 PM', '5 min', 'Scheduled']]);
+  assert.deepEqual(display(rows, 5 + 1000 / minute), [['6:10 PM', '5 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 6), [['6:10 PM', '4 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 10), [['6:10 PM', '0 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 11), []);
@@ -137,8 +137,10 @@ test('both columns keep their own rows until their shown times pass', () => {
     ...row(after(8), after(2 + i)), _queryStopId: id,
   }));
   const columns = n => {
-    const all = upcomingArrivals(rows, start, after(n), [], 0, true);
-    return ['left', 'right'].map(id => all.filter(r => r._queryStopId === id).map(r => r.duration));
+    const all = upcomingArrivals(rows, after(n), [], 0, true);
+    if (n === 4) assert.deepEqual(all, []);
+    return ['left', 'right'].map(id =>
+      rowsToShow(all.filter(r => r._queryStopId === id), after(n), [], 0).map(r => r.duration));
   };
   assert.deepEqual(columns(1), [['1 min'], ['2 min']]);
   assert.deepEqual(columns(3), [[], ['0 min']]);
@@ -146,9 +148,29 @@ test('both columns keep their own rows until their shown times pass', () => {
   assert.deepEqual(columns(6), [['2 min'], ['2 min']]);
 });
 
+test('an early departure of one column leaves another departure in the other column', () => {
+  const services = ['a', 'b'].map(serviceId => ({ serviceId, agencyName: 'Bus' }));
+  const rows = [{ ...row(after(10), after(-1)), _sourceService: 'a' }, { ...row(after(15)), _sourceService: 'b' }];
+  const all = upcomingArrivals(rows, start, services, 0, true);
+  const column = id => rowsToShow(all.filter(r => r._sourceService === id), start, services, 0).length;
+  assert.deepEqual([column('a'), column('b')], [0, 1]);
+});
+
+test('each row ages from the answer of its own stop', () => {
+  const rows = [row(after(10), after(20)), { ...row(after(11), after(21), 'B'), receivedAt: after(6) }];
+  assert.deepEqual(upcomingArrivals(rows, after(6), [], 0, false).map(r => r.duration), ['4 min', '15 min']);
+});
+
+test('a live train without a usable live time counts by the schedule', async t => {
+  for (const arrive of [undefined, null, NaN, 0, '1']) {
+    const [train] = await feed(t, [live(at(18, 10), arrive)])(at(18, 0));
+    assert.deepEqual([train.arrival, train.status, train.isRealtime], ['10 min', 'Scheduled', false]);
+  }
+});
+
 test('a cached live time just after midnight changes from a day to minutes', () => {
-  const rows = [row(at(23, 59), at(0, 3, 25))];
-  const show = now => upcomingArrivals(rows, at(23, 58), now, [], 0, false)[0]?.duration;
+  const rows = [{ ...row(at(23, 59), at(0, 3, 25)), receivedAt: at(23, 58) }];
+  const show = now => upcomingArrivals(rows, now, [], 0, false)[0]?.duration;
   assert.equal(show(at(23, 59)), 'Fri 12/25');
   assert.equal(show(at(0, 1, 25)), '2 min');
 });
@@ -169,7 +191,7 @@ for (const [night, before, clock] of [
     const [result] = await feed(t, [train])(now);
     assert.equal(result.arrival, '5 min');
     assert.equal(result.arrivalTime, clock);
-    const rows = [row(train.arriveScheduled, train.arrive)];
-    assert.equal(upcomingArrivals(rows, now, now + 3 * minute, [], 0, false)[0].duration, '2 min');
+    const rows = [{ ...row(train.arriveScheduled, train.arrive), receivedAt: now }];
+    assert.equal(upcomingArrivals(rows, now + 3 * minute, [], 0, false)[0].duration, '2 min');
   });
 }

@@ -40,7 +40,7 @@ function routeDestination(destination: string, shortName: string, routeId: strin
   if (sn && dest.startsWith(sn + ' - ')) return parseMidSegments(dest);
   return dest;
 }
-import { MAX_ARRIVALS_PER_SLIDE, upcomingArrivals } from "@/services/data-gathering/fetchStopData";
+import { MAX_ARRIVALS_PER_SLIDE, rowsToShow, upcomingArrivals } from "@/services/data-gathering/fetchStopData";
 import { useGeneralStore } from "@/stores/general";
 import { HelpCircle, ChevronRight, Plus } from "lucide-react";
 import { useResScale } from "@/hooks/useResScale";
@@ -295,7 +295,6 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
 
   // The editor asks for times once, so its rows stay as they were when they came.
   const inEditor = pathname.includes("/editor");
-  const receivedAt = useFixedRouteStore(state => state.slides[slideId]?.scheduleReceivedAt || 0);
   const minimum = useFixedRouteStore(state => state.slides[slideId]?.minArrivalMinutes || 0);
   const [, tick] = React.useState(0);
   React.useEffect(() => {
@@ -305,8 +304,9 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
   }, [cachedRows, inEditor]);
 
   const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
-  const scheduleData = inEditor ? cachedRows : cachedRows && upcomingArrivals(
-    cachedRows, receivedAt, Date.now(), services, minimum, !!(columnMode && columnServiceSelections)
+  const now = inEditor && cachedRows?.length ? Math.max(...cachedRows.map((row: any) => row.receivedAt)) : Date.now();
+  const scheduleData = cachedRows && upcomingArrivals(
+    cachedRows, now, services, minimum, !!(columnMode && columnServiceSelections)
   );
 
   const columnData = useMemo(() => {
@@ -314,8 +314,9 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
     const labels = columnLabels || ["Left", "Right"];
 
     const filterForColumn = (colSels: any[] | undefined, arrivals: any[]) => {
-      if (!colSels?.length) return uniqueArrivals(arrivals, services);
-      return uniqueArrivals(arrivals.filter((arr: any) => {
+      const distinct = (rows: any[]) => uniqueArrivals(rowsToShow(rows, now, services, minimum), services);
+      if (!colSels?.length) return distinct(arrivals);
+      return distinct(arrivals.filter((arr: any) => {
         const sel = colSels.find((s: any) => s.serviceId === arr._sourceService);
         if (!sel || !sel.enabled) return false;
         // Match the stop ID queried for this column
@@ -331,7 +332,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
           if (!sel.selectedHeadsignFilters.some((f: string) => dest === f.toLowerCase().trim())) return false;
         }
         return true;
-      }), services);
+      }));
     };
 
     const arrivalCap = showColumnHeaders ? MAX_ARRIVALS_PER_SLIDE - 1 : MAX_ARRIVALS_PER_SLIDE;
@@ -339,7 +340,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
       { label: labels[0], arrivals: filterForColumn(columnServiceSelections?.[0], scheduleData).slice(0, arrivalCap) },
       { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], scheduleData).slice(0, arrivalCap) },
     ];
-  }, [columnMode, scheduleData, columnServiceSelections, services, columnLabels, showColumnHeaders]);
+  }, [columnMode, scheduleData, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
   const titleTextSize = useFixedRouteStore(
     (state) => state.slides[slideId]?.titleTextSize || 5
   );

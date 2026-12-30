@@ -49,7 +49,7 @@ const isNear = (a: Arrival, b: Arrival) => Math.abs(scheduledTime(a) - scheduled
  * left out with its scheduled line too, so that the line of a second service does not bring it back.
  */
 export function arrivalsFrom<T extends Arrival>(
-  arrivals: T[], services: NamedService[], earliest = Date.now(), roundScheduled = false
+  arrivals: T[], services: NamedService[], earliest: number, roundScheduled = false
 ): T[] {
   const sameDeparture = departureMatcher(services);
   const tooSoon = (arrival: T) => {
