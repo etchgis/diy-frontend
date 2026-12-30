@@ -5,7 +5,7 @@ let mapsSupported: boolean | undefined;
 
 // mapbox-gl needs modern JavaScript (optional chaining, BigInt) and WebGL2. Older signage
 // players (e.g. Chrome 63 BrightSign) have neither, so map slides cannot load there.
-function canShowMaps(): boolean {
+export function canShowMaps(): boolean {
   if (mapsSupported !== undefined) return mapsSupported;
   try {
     new Function('var a = {}; return a?.b ?? 1n;')();

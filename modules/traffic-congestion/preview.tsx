@@ -10,6 +10,10 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import VenueOverlay from "./venue-overlay";
 import type { MapView } from "./venue-geometry";
 import { resolveCongestionVenues } from "./venues";
+import dynamic from "next/dynamic";
+import { canShowMaps } from "@/components/map-slide-gate";
+
+const TrafficMap = dynamic(() => import("./traffic-map"), { ssr: false });
 
 // The organisation slug astrostation resolves (NYSDOT owns the template), not its id.
 const CONGESTION_ORG = 'nysdot';
@@ -31,10 +35,12 @@ export default function TrafficCongestionPreview({
   slideId,
   previewMode = false,
   isEditor: isEditorProp,
+  interactive = false,
 }: {
   slideId: string;
   previewMode?: boolean;
   isEditor?: boolean;
+  interactive?: boolean;
 }) {
   const pathname = usePathname();
   const isEditor = isEditorProp ?? (pathname.includes("/editor") && !previewMode);
@@ -61,6 +67,10 @@ export default function TrafficCongestionPreview({
   const resolution = useGeneralStore((state) => state.resolution);
   const resScale = useResScale(resolution);
   const logoHeight = isEditor ? logoBaseHeight : logoBaseHeight * resScale;
+
+  // Old signage players can't draw maps; they keep the server-rendered image.
+  const [liveMap, setLiveMap] = useState<boolean | null>(null);
+  useEffect(() => setLiveMap(canShowMaps()), []);
 
   const [timeBucket, setTimeBucket] = useState(() => Math.floor(Date.now() / 120000));
   const [imageLoading, setImageLoading] = useState(true);
@@ -152,7 +162,16 @@ export default function TrafficCongestionPreview({
 
       {/* Map Area */}
       <div className="flex-1 min-h-0 overflow-hidden relative">
-        {etchMapUrl ? (
+        {liveMap === null ? null : liveMap ? (
+          <TrafficMap
+            lat={mapView.lat}
+            lon={mapView.lon}
+            zoom={mapView.zoom}
+            venues={venues}
+            interactive={interactive}
+            controlZoom={2.75}
+          />
+        ) : etchMapUrl ? (
           <>
             <img
               key={`${timeBucket}-${retryKey}`}

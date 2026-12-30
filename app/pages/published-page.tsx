@@ -844,7 +844,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
       case 'traffic-corridor':
         return <TrafficCorridorPreview slideId={slideId} />;
       case 'traffic-congestion':
-        return <TrafficCongestionPreview slideId={slideId} />;
+        return <TrafficCongestionPreview slideId={slideId} interactive={!isTvMode && isMobilePortrait} />;
       case 'web-embed':
         return <WebEmbedPreview slideId={slideId} />;
       default:
@@ -924,7 +924,8 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
   const citibikeSlides = slides.filter((s: any) => s.type === 'citibike');
   const routeTimesSlides = slides.filter((s: any) => s.type === 'route-times');
   const webEmbedSlides = slides.filter((s: any) => s.type === 'web-embed');
-  const persistentTypes = new Set(['transit-routes', 'citibike', 'route-times', 'web-embed']);
+  const congestionSlides = slides.filter((s: any) => s.type === 'traffic-congestion');
+  const persistentTypes = new Set(['transit-routes', 'citibike', 'route-times', 'web-embed', 'traffic-congestion']);
 
   const innerContent = (
     <div className="w-full h-full bg-white relative overflow-hidden">
@@ -960,6 +961,17 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           }`}
         >
           <SlideErrorBoundary resetKey={currentSlide?.id === slide.id}><RouteTimesPreview slideId={slide.id} /></SlideErrorBoundary>
+        </div>
+      ))}
+
+      {congestionSlides.map((slide: any) => (
+        <div
+          key={slide.id}
+          className={`absolute top-0 left-0 w-full h-full transition-opacity duration-300 ${
+            currentSlide?.id === slide.id ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'
+          }`}
+        >
+          <SlideErrorBoundary resetKey={currentSlide?.id === slide.id}><TrafficCongestionPreview slideId={slide.id} /></SlideErrorBoundary>
         </div>
       ))}
 
