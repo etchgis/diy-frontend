@@ -311,7 +311,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
 
   const columnData = useMemo(() => {
     if (!columnMode || !scheduleData?.length) return null;
-    const rows = timedArrivals(cachedRows, now).sort(byScheduledTime);
+    const rows = timedArrivals(cachedRows.filter((row: any) => !row.hidden), now).sort(byScheduledTime);
     const labels = columnLabels || ["Left", "Right"];
 
     const filterForColumn = (colSels: any[] | undefined, arrivals: any[]) => {
