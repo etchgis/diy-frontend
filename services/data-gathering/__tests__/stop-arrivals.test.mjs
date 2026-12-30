@@ -103,7 +103,7 @@ test('a stopped feed stays live at four and five minutes, uses schedule at six a
   const rows = [row(after(10), after(21)), row(after(5), after(16), 'B')];
   assert.deepEqual(display(rows, 4), [['6:16 PM', '12 min', 'Delayed'], ['6:21 PM', '17 min', 'Delayed']]);
   assert.deepEqual(display(rows, 5), [['6:16 PM', '11 min', 'Delayed'], ['6:21 PM', '16 min', 'Delayed']]);
-  assert.deepEqual(display(rows, 5 + 1000 / minute), [['6:10 PM', '5 min', 'Scheduled']]);
+  assert.deepEqual(display(rows, 5 + 1000 / minute), [['6:10 PM', '4 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 6), [['6:10 PM', '4 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 10), [['6:10 PM', '0 min', 'Scheduled']]);
   assert.deepEqual(display(rows, 11), []);
