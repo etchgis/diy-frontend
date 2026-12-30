@@ -82,20 +82,22 @@ export function timedArrivals(rows: any[], now: number) {
 }
 
 /**
- * The rows still to come. With two columns these are the rows of both, each judged alone: an early bus of
- * one column must not take away a bus of the other. The columns are filtered on their own.
+ * The rows still to come. A hidden row belongs to a route or destination the slide leaves out: it only
+ * takes away the scheduled copy of a bus that has left. With two columns these are the rows of both, each
+ * judged alone, because an early bus of one column must not take away a bus of the other.
  */
 export function upcomingArrivals(
   rows: any[], now: number, services: NamedService[], minimum: number, columns: boolean
 ) {
   const timed = timedArrivals(rows, now);
   if (columns) return timed.filter(row => rowsToShow([row], now, services, minimum).length).sort(byScheduledTime);
-  return uniqueArrivals(rowsToShow(timed, now, services, minimum), services).slice(0, MAX_ARRIVALS_PER_SLIDE);
+  const left = rowsToShow(timed, now, services, minimum).filter(row => !row.hidden);
+  return uniqueArrivals(left, services).slice(0, MAX_ARRIVALS_PER_SLIDE);
 }
 
 // A live time more than a day from the schedule is not a usable time.
 const isLive = (train: any): boolean => !!train.realtime && typeof train.arrive === 'number' &&
-  Math.abs(train.arrive - train.arriveScheduled) < 86400000;
+  Math.abs(train.arrive - train.arriveScheduled) <= 86400000;
 
 const shownTime = (train: any): number => isLive(train) ? train.arrive : train.arriveScheduled;
 

@@ -484,9 +484,8 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           continue;
         }
 
-        let filteredArrivals = allArrivals;
         if (!(columnMode && columnServiceSelections)) {
-          const routeFiltered = allArrivals.filter(arr => {
+          const onChosenRoute = (arr: any) => {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
             if (!selection || !selection.enabledRouteIds || selection.enabledRouteIds.length === 0) return true;
             if (!arr.routeId && !arr.routeShortName) return true;
@@ -499,11 +498,11 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
               }
             }
             return false;
-          });
-          filteredArrivals = routeFiltered.filter(arr => {
+          };
+          for (const arr of allArrivals) {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
-            return matchesHeadsign(arr, selection);
-          });
+            arr.hidden = !onChosenRoute(arr) || !matchesHeadsign(arr, selection);
+          }
         }
 
         const routeLineNameMap = buildRouteLineNameMap(
@@ -521,7 +520,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           else if (/amtrak/i.test(agency)) commuterRailNameMap[(sel as any).serviceId] = 'AMT';
         }
 
-        const displayArrivals = filteredArrivals.map((arr: any) => {
+        const displayArrivals = allArrivals.map((arr: any) => {
           const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
           return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
         });

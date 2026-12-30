@@ -157,6 +157,17 @@ test('an early departure of one column leaves another departure in the other col
   assert.deepEqual([column('a'), column('b')], [0, 1]);
 });
 
+test('a hidden departure is not listed but still takes away its scheduled copy', () => {
+  const services = ['a', 'b'].map(serviceId => ({ serviceId, agencyName: 'Rail' }));
+  const rows = [
+    { ...row(after(10), after(3)), _sourceService: 'a', hidden: true },
+    { ...row(after(10)), _sourceService: 'b' },
+    { ...row(after(20), null, 'X'), _sourceService: 'a' },
+    { ...row(after(25), null, 'Y'), _sourceService: 'a', hidden: true },
+  ];
+  assert.deepEqual(upcomingArrivals(rows, start, services, 5, false).map(r => r.duration), ['20 min']);
+});
+
 test('each row ages from the answer of its own stop', () => {
   const rows = [row(after(10), after(20)), { ...row(after(11), after(21), 'B'), receivedAt: after(6) }];
   assert.deepEqual(upcomingArrivals(rows, after(6), [], 0, false).map(r => r.duration), ['4 min', '15 min']);
