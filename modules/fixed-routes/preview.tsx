@@ -3,7 +3,7 @@ import { useAvailableImage } from "@/lib/uploadedImages";
 import { cqUnitsToVars } from "@/lib/cqUnitsToVars";
 import { Input } from "@/components/ui/input";
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
-import { namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
+import { byScheduledTime, namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
 import {
   Select,
   SelectContent,
@@ -40,7 +40,7 @@ function routeDestination(destination: string, shortName: string, routeId: strin
   if (sn && dest.startsWith(sn + ' - ')) return parseMidSegments(dest);
   return dest;
 }
-import { MAX_ARRIVALS_PER_SLIDE, rowsToShow, upcomingArrivals } from "@/services/data-gathering/fetchStopData";
+import { MAX_ARRIVALS_PER_SLIDE, rowsToShow, timedArrivals, upcomingArrivals } from "@/services/data-gathering/fetchStopData";
 import { useGeneralStore } from "@/stores/general";
 import { HelpCircle, ChevronRight, Plus } from "lucide-react";
 import { useResScale } from "@/hooks/useResScale";
@@ -304,13 +304,14 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
   }, [cachedRows, inEditor]);
 
   const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
-  const now = inEditor && cachedRows?.length ? Math.max(...cachedRows.map((row: any) => row.receivedAt)) : Date.now();
+  const now = inEditor && cachedRows?.length ? cachedRows[0].receivedAt : Date.now();
   const scheduleData = cachedRows && upcomingArrivals(
     cachedRows, now, services, minimum, !!(columnMode && columnServiceSelections)
   );
 
   const columnData = useMemo(() => {
     if (!columnMode || !scheduleData?.length) return null;
+    const rows = timedArrivals(cachedRows, now).sort(byScheduledTime);
     const labels = columnLabels || ["Left", "Right"];
 
     const filterForColumn = (colSels: any[] | undefined, arrivals: any[]) => {
@@ -337,10 +338,10 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
 
     const arrivalCap = showColumnHeaders ? MAX_ARRIVALS_PER_SLIDE - 1 : MAX_ARRIVALS_PER_SLIDE;
     return [
-      { label: labels[0], arrivals: filterForColumn(columnServiceSelections?.[0], scheduleData).slice(0, arrivalCap) },
-      { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], scheduleData).slice(0, arrivalCap) },
+      { label: labels[0], arrivals: filterForColumn(columnServiceSelections?.[0], rows).slice(0, arrivalCap) },
+      { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], rows).slice(0, arrivalCap) },
     ];
-  }, [columnMode, scheduleData, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
+  }, [columnMode, scheduleData, cachedRows, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
   const titleTextSize = useFixedRouteStore(
     (state) => state.slides[slideId]?.titleTextSize || 5
   );

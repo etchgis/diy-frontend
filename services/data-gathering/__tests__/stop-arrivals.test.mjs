@@ -11,7 +11,7 @@ const hooks = registerHooks({
     return next(name, context);
   },
 });
-const { fetchStopData, rowsToShow, upcomingArrivals } = await import('../fetchStopData.ts');
+const { fetchStopData, rowsToShow, timedArrivals, upcomingArrivals } = await import('../fetchStopData.ts');
 hooks.deregister();
 
 const at = (hour, minute, day = 24) => new Date(2026, 11, day, hour, minute).getTime();
@@ -137,8 +137,8 @@ test('both columns keep their own rows until their shown times pass', () => {
     ...row(after(8), after(2 + i)), _queryStopId: id,
   }));
   const columns = n => {
-    const all = upcomingArrivals(rows, after(n), [], 0, true);
-    if (n === 4) assert.deepEqual(all, []);
+    const all = timedArrivals(rows, after(n));
+    if (n === 4) assert.deepEqual(upcomingArrivals(rows, after(n), [], 0, true), []);
     return ['left', 'right'].map(id =>
       rowsToShow(all.filter(r => r._queryStopId === id), after(n), [], 0).map(r => r.duration));
   };
@@ -151,7 +151,8 @@ test('both columns keep their own rows until their shown times pass', () => {
 test('an early departure of one column leaves another departure in the other column', () => {
   const services = ['a', 'b'].map(serviceId => ({ serviceId, agencyName: 'Bus' }));
   const rows = [{ ...row(after(10), after(-1)), _sourceService: 'a' }, { ...row(after(15)), _sourceService: 'b' }];
-  const all = upcomingArrivals(rows, start, services, 0, true);
+  const all = timedArrivals(rows, start);
+  assert.deepEqual(upcomingArrivals(rows, start, services, 0, true).map(r => r._sourceService), ['b']);
   const column = id => rowsToShow(all.filter(r => r._sourceService === id), start, services, 0).length;
   assert.deepEqual([column('a'), column('b')], [0, 1]);
 });
@@ -162,7 +163,7 @@ test('each row ages from the answer of its own stop', () => {
 });
 
 test('a live train without a usable live time counts by the schedule', async t => {
-  for (const arrive of [undefined, null, NaN, 0, '1']) {
+  for (const arrive of [undefined, null, NaN, 0, 1, 1e16, '1']) {
     const [train] = await feed(t, [live(at(18, 10), arrive)])(at(18, 0));
     assert.deepEqual([train.arrival, train.status, train.isRealtime], ['10 min', 'Scheduled', false]);
   }

@@ -64,14 +64,9 @@ export function rowsToShow(rows: any[], now: number, services: NamedService[], m
   return arrivalsFrom(rows, services, now + minimum * 60000, !minimum);
 }
 
-/**
- * The rows of the last answer as they read now. A live time counts for five minutes, then the schedule does.
- * Two columns are cut separately, so for them this gives every row as long as one is still to come.
- */
-export function upcomingArrivals(
-  rows: any[], now: number, services: NamedService[], minimum: number, columns: boolean
-) {
-  const timed = rows.map(row => {
+/** The rows of the last answer as they read now. A live time counts for five minutes, then the schedule does. */
+export function timedArrivals(rows: any[], now: number) {
+  return rows.map(row => {
     const isRealtime = row.isRealtime && now - row.receivedAt <= 5 * 60000;
     const scheduled = row.arrivalScheduledTimestamp;
     const timestamp = isRealtime ? row.timestamp : scheduled;
@@ -84,14 +79,23 @@ export function upcomingArrivals(
       status: findStatus(isRealtime, timestamp, scheduled, now),
     };
   });
-  if (columns) {
-    const anyLeft = timed.some(row => rowsToShow([row], now, services, minimum).length);
-    return anyLeft ? timed.sort(byScheduledTime) : [];
-  }
+}
+
+/**
+ * The rows still to come. With two columns these are the rows of both, each judged alone: an early bus of
+ * one column must not take away a bus of the other. The columns are filtered on their own.
+ */
+export function upcomingArrivals(
+  rows: any[], now: number, services: NamedService[], minimum: number, columns: boolean
+) {
+  const timed = timedArrivals(rows, now);
+  if (columns) return timed.filter(row => rowsToShow([row], now, services, minimum).length).sort(byScheduledTime);
   return uniqueArrivals(rowsToShow(timed, now, services, minimum), services).slice(0, MAX_ARRIVALS_PER_SLIDE);
 }
 
-const isLive = (train: any): boolean => !!train.realtime && Number.isFinite(train.arrive) && train.arrive > 0;
+// A live time more than a day from the schedule is not a usable time.
+const isLive = (train: any): boolean => !!train.realtime && typeof train.arrive === 'number' &&
+  Math.abs(train.arrive - train.arriveScheduled) < 86400000;
 
 const shownTime = (train: any): number => isLive(train) ? train.arrive : train.arriveScheduled;
 

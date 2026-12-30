@@ -479,7 +479,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           // Services and stops that are all unknown have no times, so earlier ones are cleared. After a server error they stay.
           if (unknownStopCount === queries.length) setScheduleData(slide.id, []);
           // All queries failed — only show the error banner if there's no cached data to fall back on
-          if (!hasRowsLeft()) setFixedRouteDataError(slide.id, true);
+          setFixedRouteDataError(slide.id, !hasRowsLeft());
           setFixedRouteIsLoading(slide.id, false);
           continue;
         }
@@ -532,7 +532,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
         console.log(`[DATA UPDATE] Fixed route data updated for slide ${slide.id}:`, displayArrivals);
       } catch (error) {
         console.error(`[DATA UPDATE] Error fetching fixed route data for slide ${slide.id}:`, error);
-        if (!hasRowsLeft()) setFixedRouteDataError(slide.id, true);
+        setFixedRouteDataError(slide.id, !hasRowsLeft());
         setFixedRouteIsLoading(slide.id, false);
       }
     }

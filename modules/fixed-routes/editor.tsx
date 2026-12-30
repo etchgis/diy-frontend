@@ -1351,7 +1351,6 @@ export default function StopArrivalsSlide({
             status: item.status,
             _sourceService: q.serviceId,
             _queryStopId: q.stopId,
-            receivedAt: Date.now(),
           }));
           allArrivals.push(...tagged);
         } catch (err) {
@@ -1458,7 +1457,9 @@ export default function StopArrivalsSlide({
       const storeCap = (columnMode && columnServiceSelections) ? Infinity : MAX_ARRIVALS_PER_SLIDE;
       const cappedArrivals = storeCap === Infinity ? filteredArrivals : filteredArrivals.slice(0, storeCap);
 
-      const displayArrivals = cappedArrivals.map(arr => {
+      const receivedAt = Date.now();
+      const displayArrivals = cappedArrivals.map(row => {
+        const arr = { ...row, receivedAt };
         const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
         return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
       });
