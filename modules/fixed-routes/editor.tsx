@@ -1326,7 +1326,7 @@ export default function StopArrivalsSlide({
       let failedCount = 0;
       for (const q of queries) {
         try {
-          const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
+          const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId, { keepEarlyDepartures: true });
           if (!data) failedCount++;
           for (const r of ((data as any)?.routes || []) as RouteInfo[]) {
             const rid = r.id ?? (r as any).route_id;
@@ -1402,9 +1402,7 @@ export default function StopArrivalsSlide({
 
       const offsetMs = minArrivalMinutes * 60 * 1000;
       const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
-      const offsetArrivals = offsetMs > 0
-        ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
-        : allArrivals;
+      const offsetArrivals = arrivalsFrom(allArrivals, services, Date.now() + offsetMs, offsetMs === 0);
 
       let filteredArrivals: any[];
 

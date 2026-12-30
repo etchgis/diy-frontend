@@ -71,6 +71,7 @@ interface FixedRouteSlideData {
   outageMessage: string;
   skipOnError: boolean;
   scheduleData?: any;
+  scheduleReceivedAt?: number;
   isLoading: boolean;
   titleTextSize?: number;
   subtitleTextSize?: number;
@@ -280,7 +281,7 @@ export const useFixedRouteStore = create<SlideStore>()(
         set((state) => ({
           slides: {
             ...state.slides,
-            [slideId]: { ...(state.slides[slideId] || {}), scheduleData },
+            [slideId]: { ...(state.slides[slideId] || {}), scheduleData, scheduleReceivedAt: Date.now() },
           },
         })),
 
@@ -458,7 +459,7 @@ export const useFixedRouteStore = create<SlideStore>()(
         ...state,
         slides: Object.fromEntries(
           Object.entries(state.slides).map(([id, slide]) => {
-            const { scheduleData, isLoading, dataError, ...rest } = slide as any;
+            const { scheduleData, scheduleReceivedAt, isLoading, dataError, ...rest } = slide as any;
             return [id, rest];
           })
         ),

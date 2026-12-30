@@ -9,7 +9,7 @@ interface Arrival {
   _sourceService?: string;
 }
 
-interface NamedService {
+export interface NamedService {
   serviceId: string;
   agencyName?: string;
 }
@@ -48,9 +48,14 @@ const isNear = (a: Arrival, b: Arrival) => Math.abs(scheduledTime(a) - scheduled
  * Leaves out what comes before the earliest time a slide shows. A bus that is early by its live time is
  * left out with its scheduled line too, so that the line of a second service does not bring it back.
  */
-export function arrivalsFrom<T extends Arrival>(arrivals: T[], services: NamedService[], earliest: number): T[] {
+export function arrivalsFrom<T extends Arrival>(
+  arrivals: T[], services: NamedService[], earliest = Date.now(), roundScheduled = false
+): T[] {
   const sameDeparture = departureMatcher(services);
-  const tooSoon = (arrival: T) => (arrival.timestamp || 0) < earliest;
+  const tooSoon = (arrival: T) => {
+    const remaining = (arrival.timestamp || 0) - earliest;
+    return roundScheduled && !arrival.isRealtime ? Math.round(remaining / 1000) < 0 : remaining < 0;
+  };
   const liveTooSoon = arrivals.filter((a) => a.isRealtime && tooSoon(a));
   return arrivals.filter(
     (a) => !tooSoon(a) && (a.isRealtime || !liveTooSoon.some((l) => isNear(l, a) && sameDeparture(l, a)))
