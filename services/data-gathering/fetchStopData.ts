@@ -1,3 +1,4 @@
+import { arrivalsFrom, byScheduledTime, type NamedService, uniqueArrivals } from '@/utils/uniqueArrivals';
 import { formatTime } from '@/utils/formats';
 
 const SKIDS_URL = process.env.NEXT_PUBLIC_SKIDS_URL;
@@ -6,8 +7,7 @@ const SKIDS_URL = process.env.NEXT_PUBLIC_SKIDS_URL;
 export const MAX_ARRIVALS_PER_SLIDE = 6;
 
 
-function findStatus(realtime: boolean, arrive: number, arriveScheduled: number) {
-  const currentTime = Date.now();
+function findStatus(realtime: boolean, arrive: number, arriveScheduled: number, currentTime: number) {
   const timeDiff = arrive - currentTime;
   const scheduledTimeDiff = arrive - arriveScheduled;
   if (!realtime) {
@@ -59,14 +59,58 @@ function formatSmartDuration(arrivalTimestamp: number, currentTime: number): str
   }
 }
 
-function formatBusData(data: any) {
+/** The rows of one list that a slide still shows, given the minimum number of minutes set for it. */
+export function rowsToShow(rows: any[], now: number, services: NamedService[], minimum: number) {
+  return arrivalsFrom(rows, services, now + minimum * 60000, !minimum);
+}
+
+/** The rows of the last answer as they read now. A live time counts for five minutes, then the schedule does. */
+export function timedArrivals(rows: any[], now: number) {
+  return rows.map(row => {
+    const isRealtime = row.isRealtime && now - row.receivedAt <= 5 * 60000;
+    const scheduled = row.arrivalScheduledTimestamp;
+    const timestamp = isRealtime ? row.timestamp : scheduled;
+    return {
+      ...row,
+      timestamp,
+      isRealtime,
+      time: formatTime(timestamp),
+      duration: formatSmartDuration(timestamp, now),
+      status: findStatus(isRealtime, timestamp, scheduled, now),
+    };
+  });
+}
+
+/**
+ * The rows still to come. A hidden row belongs to a route or destination the slide leaves out: it only
+ * takes away the scheduled copy of a bus that has left. With two columns these are the rows of both, each
+ * judged alone, because an early bus of one column must not take away a bus of the other.
+ */
+export function upcomingArrivals(
+  rows: any[], now: number, services: NamedService[], minimum: number, columns: boolean
+) {
+  const timed = timedArrivals(rows, now);
+  if (columns) return timed.filter(row => rowsToShow([row], now, services, minimum).length).sort(byScheduledTime);
+  const left = rowsToShow(timed, now, services, minimum).filter(row => !row.hidden);
+  return uniqueArrivals(left, services).slice(0, MAX_ARRIVALS_PER_SLIDE);
+}
+
+// A live time more than a day from the schedule is not a usable time.
+const isLive = (train: any): boolean => !!train.realtime && typeof train.arrive === 'number' &&
+  Math.abs(train.arrive - train.arriveScheduled) <= 86400000;
+
+const shownTime = (train: any): number => isLive(train) ? train.arrive : train.arriveScheduled;
+
+function formatBusData(data: any, keepEarlyDepartures: boolean) {
   const currentTime = Date.now();
   const stationName = (data.name || '').toLowerCase().trim();
 
-  const futureArrivals = data.arrivals.filter((train: any) => {
-    // Filter out arrivals in the past
-    const durationSeconds = Math.round((train.arriveScheduled - currentTime) / 1000);
-    if (durationSeconds < 0) return false;
+  const arrivals = data.arrivals.filter((train: any) => {
+    const time = shownTime(train);
+    if (isLive(train)) {
+      // Keep early departures until we can remove their scheduled copies.
+      if (time < currentTime && !(keepEarlyDepartures && train.arriveScheduled >= currentTime)) return false;
+    } else if (Math.round((time - currentTime) / 1000) < 0) return false;
     // Filter out trains terminating at this station (headsign matches station name)
     const headsign = (train.headsign || '').toLowerCase().trim();
     if (headsign && headsign === stationName) return false;
@@ -86,7 +130,7 @@ function formatBusData(data: any) {
   return {
     station: data.name,
     routes: servingRoutes,
-    trains: futureArrivals.map((train: any) => ({
+    trains: arrivals.map((train: any) => ({
       destination: (() => {
         const headsign = (train.headsign || '').trim();
         const shortName = (train.shortName || '').trim();
@@ -138,12 +182,12 @@ function formatBusData(data: any) {
       routeType: train.routeType,
       routeColor: train.color || DEFAULT_ROUTE_COLOR,
       routeTextColor: train.textColor || DEFAULT_ROUTE_TEXT_COLOR,
-      arrivalTime: formatTime(Math.round(train.arrive)),
-      arrivalTimestamp: Math.round(train.arrive),
+      arrivalTime: formatTime(Math.round(shownTime(train))),
+      arrivalTimestamp: Math.round(shownTime(train)),
       arrivalScheduledTimestamp: Math.round(train.arriveScheduled),
-      isRealtime: !!train.realtime,
-      arrival: formatSmartDuration(train.arriveScheduled, currentTime),
-      status: findStatus(train.realtime, train.arrive, train.arriveScheduled),
+      isRealtime: isLive(train),
+      arrival: formatSmartDuration(shownTime(train), currentTime),
+      status: findStatus(isLive(train), shownTime(train), train.arriveScheduled, currentTime),
     })),
   };
 }
@@ -167,7 +211,12 @@ async function fetchStopById(stopId: string, serviceId: string, organizationId: 
   });
 }
 
-export async function fetchStopData(stopId: string, serviceId: string, organizationId: string) {
+export async function fetchStopData(
+  stopId: string,
+  serviceId: string,
+  organizationId: string,
+  { keepEarlyDepartures = false } = {}
+) {
   let response: Response;
   try {
     response = await fetchStopById(stopId, serviceId, organizationId);
@@ -196,5 +245,5 @@ export async function fetchStopData(stopId: string, serviceId: string, organizat
   }
 
   const result = await response.json();
-  return formatBusData(result);
+  return formatBusData(result, keepEarlyDepartures);
 }
