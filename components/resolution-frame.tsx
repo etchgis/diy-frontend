@@ -1,8 +1,9 @@
 'use client';
 import { createContext, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, ReactNode, CSSProperties } from 'react';
 
-const FrameSizeContext = createContext<{ w: number; h: number } | null>(null);
+const FrameSizeContext = createContext<{ w: number; h: number; phone: boolean } | null>(null);
 
+// `phone` is true when the slide fills the width of a phone, not a public screen.
 export const useFrameSize = () => useContext(FrameSizeContext);
 
 interface ResolutionFrameProps {
@@ -11,7 +12,7 @@ interface ResolutionFrameProps {
   fontFamilyStyle?: CSSProperties;
   children: ReactNode;
   background?: string;
-  // 'width': fill the parent's width, height from the aspect ratio.
+  // 'width': fill the parent's width, height from the aspect ratio. Used for phones.
   fit?: 'contain' | 'width';
 }
 
@@ -29,7 +30,7 @@ function frameUnits(w: number, h: number): CSSProperties {
 export function ResolutionFrame({ logicalW, logicalH, fontFamilyStyle = {}, children, background = '#111', fit = 'contain' }: ResolutionFrameProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState<number | null>(null);
-  const frameSize = useMemo(() => ({ w: logicalW, h: logicalH }), [logicalW, logicalH]);
+  const frameSize = useMemo(() => ({ w: logicalW, h: logicalH, phone: fit === 'width' }), [logicalW, logicalH, fit]);
 
   const computeScale = () => {
     const el = wrapperRef.current;

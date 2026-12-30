@@ -1326,7 +1326,7 @@ export default function StopArrivalsSlide({
       let failedCount = 0;
       for (const q of queries) {
         try {
-          const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId);
+          const data = await fetchStopData(q.stopId, q.serviceId, q.organizationId, { keepEarlyDepartures: true });
           if (!data) failedCount++;
           for (const r of ((data as any)?.routes || []) as RouteInfo[]) {
             const rid = r.id ?? (r as any).route_id;
@@ -1402,15 +1402,13 @@ export default function StopArrivalsSlide({
 
       const offsetMs = minArrivalMinutes * 60 * 1000;
       const services = namedServices(serviceSelections, [selectedStop, ...(additionalStops || [])]);
-      const offsetArrivals = offsetMs > 0
-        ? arrivalsFrom(allArrivals, services, Date.now() + offsetMs)
-        : allArrivals;
+      const offsetArrivals = arrivalsFrom(allArrivals, services, Date.now() + offsetMs, offsetMs === 0);
 
       let filteredArrivals: any[];
 
       if (columnMode && columnServiceSelections) {
-        // The preview filters each column and removes repeated departures within it.
-        filteredArrivals = [...offsetArrivals].sort(byScheduledTime);
+        // The preview filters each column and removes past and repeated departures within it.
+        filteredArrivals = [...allArrivals].sort(byScheduledTime);
       } else {
         const routeFilteredArrivals = offsetArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
@@ -1459,7 +1457,9 @@ export default function StopArrivalsSlide({
       const storeCap = (columnMode && columnServiceSelections) ? Infinity : MAX_ARRIVALS_PER_SLIDE;
       const cappedArrivals = storeCap === Infinity ? filteredArrivals : filteredArrivals.slice(0, storeCap);
 
-      const displayArrivals = cappedArrivals.map(arr => {
+      const receivedAt = Date.now();
+      const displayArrivals = cappedArrivals.map(row => {
+        const arr = { ...row, receivedAt };
         const label = arrivalRouteLabel(arr, routeLineNameMap, commuterRailNameMap);
         return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
       });
