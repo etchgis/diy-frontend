@@ -4,6 +4,7 @@ import { cqUnitsToVars } from "@/lib/cqUnitsToVars";
 import { Input } from "@/components/ui/input";
 import { proxyImageUrl } from "@/utils/proxyImageUrl";
 import { byScheduledTime, namedServices, uniqueArrivals } from "@/utils/uniqueArrivals";
+import { hasLiveMtaTime } from "@/utils/mtaServices";
 import {
   Select,
   SelectContent,
@@ -342,6 +343,8 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
       { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], rows).slice(0, arrivalCap) },
     ];
   }, [columnMode, scheduleData, cachedRows, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
+  const shownRows = columnData ? columnData.flatMap((column) => column.arrivals) : scheduleData ?? [];
+  const showLiveTimesNote = !isLoading && !dataError && hasLiveMtaTime(shownRows);
   const titleTextSize = useFixedRouteStore(
     (state) => state.slides[slideId]?.titleTextSize || 5
   );
@@ -1041,6 +1044,20 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
                 </div>
               )}
             </>
+          )}
+          {showLiveTimesNote && (
+            <div
+              className="flex-shrink-0"
+              style={{
+                padding: isEditor ? "2px 12px" : "0 calc(1.5*var(--cqw))",
+                fontSize: isEditor
+                  ? `${12 * contentSizeMultiplier}px`
+                  : `calc(${2.5 * contentSizeMultiplier}*var(--cqmin))`,
+                lineHeight: 1.2,
+              }}
+            >
+              Live times may be a few minutes behind.
+            </div>
           )}
         </div>
         {/* Footer */}
