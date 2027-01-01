@@ -155,6 +155,7 @@ function formatBusData(data: any, keepEarlyDepartures: boolean) {
       })(),
       tripId: train.id || '',
       routeId: train.routeId || train.id?.split(':')[0] || '',
+      agencyShortName: train.shortName,
       routeShortName: (() => {
         const raw = train.shortName || train.routeId || train.id?.split(':')[0] || '';
         return raw.includes(' - ') ? raw.split(' - ')[0] : raw;

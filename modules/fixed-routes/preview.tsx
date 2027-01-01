@@ -12,6 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { currentRouteIds, type Selection } from "@/lib/currentRouteIds";
+import { matchesHeadsign } from "@/lib/stop-arrivals-filters";
 import { useFixedRouteStore } from "./store";
 
 function parseMidSegments(s: string): string {
@@ -177,6 +179,7 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
   const columnHeaderTextSize = useFixedRouteStore(
     (state) => state.slides[slideId]?.columnHeaderTextSize || 5
   );
+  const stopAnswers = useFixedRouteStore(state => state.slides[slideId]?.stopAnswers);
   const columnServiceSelections = useFixedRouteStore(
     (state) => state.slides[slideId]?.columnServiceSelections
   );
@@ -337,12 +340,24 @@ export default function FixedRoutePreview({ slideId, previewMode = false }: { sl
       }));
     };
 
+    const saved = [...(serviceSelections || []), ...(columnServiceSelections?.[0] || []), ...(columnServiceSelections?.[1] || [])];
+    const columnRows = (column?: Selection[]) => {
+      const selections = column?.map(s => currentRouteIds(s, stopAnswers, cachedRows, saved, true).selection);
+      // The column filter expects strings. Check route-specific destinations first.
+      if (selections?.some(s => s.selectedHeadsignFilters?.some(f => typeof f !== 'string'))) {
+        const matching = rows.filter((row: Parameters<typeof matchesHeadsign>[0]) =>
+          matchesHeadsign(row, selections.find(s => s.serviceId === row._sourceService)));
+        return filterForColumn(selections.map(s => ({ ...s, selectedHeadsignFilters: undefined })), matching);
+      }
+      return filterForColumn(selections, rows);
+    };
+
     const arrivalCap = showColumnHeaders ? MAX_ARRIVALS_PER_SLIDE - 1 : MAX_ARRIVALS_PER_SLIDE;
     return [
-      { label: labels[0], arrivals: filterForColumn(columnServiceSelections?.[0], rows).slice(0, arrivalCap) },
-      { label: labels[1], arrivals: filterForColumn(columnServiceSelections?.[1], rows).slice(0, arrivalCap) },
+      { label: labels[0], arrivals: columnRows(columnServiceSelections?.[0]).slice(0, arrivalCap) },
+      { label: labels[1], arrivals: columnRows(columnServiceSelections?.[1]).slice(0, arrivalCap) },
     ];
-  }, [columnMode, scheduleData, cachedRows, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
+  }, [columnMode, scheduleData, cachedRows, stopAnswers, serviceSelections, columnServiceSelections, services, now, minimum, columnLabels, showColumnHeaders]);
   const shownRows = columnData ? columnData.flatMap((column) => column.arrivals) : scheduleData ?? [];
   const showLiveTimesNote = !isLoading && !dataError && hasLiveMtaTime(shownRows);
   const titleTextSize = useFixedRouteStore(

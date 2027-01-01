@@ -1,3 +1,4 @@
+import type { StopAnswer } from '@/lib/currentRouteIds';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { StateStorage, PersistOptions } from 'zustand/middleware';
@@ -29,6 +30,7 @@ export interface ServiceSelection {
   organizationId?: string;          // Organization ID for the SKIDS API (stored so linked-stop services work)
   agencyName: string;
   routes?: RouteInfo[];
+  savedRoutes?: Pick<RouteInfo, 'id' | 'shortName'>[];
   enabled: boolean;
   selectedStopId: string;           
   selectedHeadsignFilters?: string[];  // Filter arrivals by headsigns (multi-select, exact match)
@@ -71,6 +73,7 @@ interface FixedRouteSlideData {
   outageMessage: string;
   skipOnError: boolean;
   scheduleData?: any;
+  stopAnswers?: StopAnswer[];
   isLoading: boolean;
   titleTextSize?: number;
   subtitleTextSize?: number;
@@ -107,7 +110,7 @@ interface SlideStore {
   setShowStopNames: (slideId: string, show: boolean) => void;
   setStopLabels: (slideId: string, labels: Record<string, string>) => void;
   setServiceSelections: (slideId: string, selections: ServiceSelection[]) => void;
-  setScheduleData: (slideId: string, scheduleData: any) => void;
+  setScheduleData: (slideId: string, scheduleData: any, stopAnswers?: StopAnswer[]) => void;
   setIsLoading: (slideId: string, isLoading: boolean) => void;
   setDataError: (slideId: string, error: boolean) => void;
   setOutageMessage: (slideId: string, message: string) => void;
@@ -276,11 +279,11 @@ export const useFixedRouteStore = create<SlideStore>()(
           },
         })),
 
-      setScheduleData: (slideId, scheduleData) =>
+      setScheduleData: (slideId, scheduleData, stopAnswers) =>
         set((state) => ({
           slides: {
             ...state.slides,
-            [slideId]: { ...(state.slides[slideId] || {}), scheduleData },
+            [slideId]: { ...state.slides[slideId], scheduleData, ...(stopAnswers && { stopAnswers }) },
           },
         })),
 
@@ -458,7 +461,7 @@ export const useFixedRouteStore = create<SlideStore>()(
         ...state,
         slides: Object.fromEntries(
           Object.entries(state.slides).map(([id, slide]) => {
-            const { scheduleData, isLoading, dataError, ...rest } = slide as any;
+            const { scheduleData, stopAnswers, isLoading, dataError, ...rest } = slide as any;
             return [id, rest];
           })
         ),

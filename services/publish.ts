@@ -16,7 +16,7 @@ import { useTrafficCorridorStore } from '@/modules/traffic-corridor/store';
 import { useWebEmbedStore } from '@/modules/web-embed/store';
 import { useTrafficCongestionStore } from '@/modules/traffic-congestion/store';
 import { useFooterStore } from '@/stores/footer';
-import { migrateHeadsignFilters } from '@/lib/stop-arrivals-filters';
+import { savedShortName, type Selection } from '@/lib/currentRouteIds';
 
 // Every store that feeds the publish payload, so callers can react when any of it changes.
 export const publishStores = [
@@ -234,6 +234,25 @@ export function buildPublishPayload() {
         screenObj.data.showStopNames = slideData.showStopNames ?? false;
         screenObj.data.stopLabels = slideData.stopLabels ?? {};
 
+        const { columnServiceSelections } = slideData;
+        const saved = [
+          ...(serviceSelections || []), ...(columnServiceSelections?.[0] || []),
+          ...(columnServiceSelections?.[1] || []), ...(slideData.stopAnswers || []),
+        ];
+        // Keep chosen numbers separate so the editor still loads the full route list.
+        const savedRoutes = (s: Selection) => {
+          const routes = [];
+          const ids = new Set(s.enabledRouteIds);
+          for (const filter of s.selectedHeadsignFilters || []) {
+            if (typeof filter !== 'string') ids.add(filter.routeId);
+          }
+          for (const id of ids) {
+            const shortName = savedShortName(s, id, saved);
+            if (shortName) routes.push({ id, shortName });
+          }
+          return routes.length ? routes : undefined;
+        };
+
         if (serviceSelections) {
           screenObj.data.serviceSelections = serviceSelections.map((s: any) => ({
             serviceId: s.serviceId,
@@ -242,12 +261,12 @@ export function buildPublishPayload() {
             enabled: s.enabled,
             selectedStopId: s.selectedStopId,
             enabledRouteIds: s.enabledRouteIds,
+            savedRoutes: savedRoutes(s),
             selectedHeadsignFilters: s.selectedHeadsignFilters,
             headsignAliases: s.headsignAliases,
           }));
         }
 
-        const { columnServiceSelections } = slideData;
         if (columnServiceSelections) {
           const stripSel = (s: any) => ({
             serviceId: s.serviceId,
@@ -255,6 +274,7 @@ export function buildPublishPayload() {
             enabled: s.enabled,
             selectedStopId: s.selectedStopId,
             enabledRouteIds: s.enabledRouteIds,
+            savedRoutes: savedRoutes(s),
             selectedHeadsignFilters: s.selectedHeadsignFilters,
             headsignAliases: s.headsignAliases,
           });

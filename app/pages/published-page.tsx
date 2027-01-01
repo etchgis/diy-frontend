@@ -14,6 +14,8 @@ import WeatherPreview from '@/modules/weather/preview';
 import { fetchWeatherData } from '@/services/data-gathering/fetchWeatherData';
 import { fetchCitibikeData } from '@/services/data-gathering/fetchCitibikeData';
 import { fetchStopData, upcomingArrivals } from '@/services/data-gathering/fetchStopData';
+import { currentRouteIds, type StopAnswer } from '@/lib/currentRouteIds';
+import { reportRouteFallbacks } from '@/lib/reportRouteFallbacks';
 import { matchesHeadsign } from '@/lib/stop-arrivals-filters';
 import TrafficCorridorPreview from '@/modules/traffic-corridor/preview';
 import TrafficCongestionPreview from '@/modules/traffic-congestion/preview';
@@ -431,6 +433,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
 
       setFixedRouteIsLoading(slide.id, true);
       try {
+        const answers: StopAnswer[] = [];
         const allArrivals: any[] = [];
         const servingRoutesByService: Record<string, any[]> = {};
         let serverErrorCount = 0;
@@ -445,6 +448,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
             const tagged = (data?.trains || []).map((item: any) => ({
               destination: item.destination,
               routeId: item.routeId,
+              agencyShortName: item.agencyShortName,
               routeShortName: item.routeShortName,
               routeLongName: item.routeLongName || '',
               routeType: item.routeType,
@@ -462,6 +466,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
               receivedAt: Date.now(),
             }));
             allArrivals.push(...tagged);
+            if (data) answers.push({ serviceId: q.serviceId, stopId: q.stopId, routes: data.routes });
             if (data?.routes?.length) {
               if (!servingRoutesByService[q.serviceId]) servingRoutesByService[q.serviceId] = [];
               const existing = new Set(servingRoutesByService[q.serviceId].map((r: any) => r.id));
@@ -484,10 +489,22 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           continue;
         }
 
+        const columns = !!(columnMode && columnServiceSelections);
+        const saved = [...serviceSelections, ...(columnServiceSelections?.[0] || []), ...(columnServiceSelections?.[1] || [])];
+        const resolved = activeSelections.map(s => currentRouteIds(s, answers, allArrivals, saved, columns));
+        const fallbacks = [];
+        for (const result of resolved) {
+          if (!columns && resolved.find(r => r.selection.serviceId === result.selection.serviceId) !== result) continue;
+          if (result.selection.enabled && result.fallback) fallbacks.push(result.fallback);
+        }
+        reportRouteFallbacks(shortcode, slide.id, fallbacks);
+
         if (!(columnMode && columnServiceSelections)) {
+          const serviceSelections = resolved.map(result => result.selection);
           const onChosenRoute = (arr: any) => {
             const selection = serviceSelections.find((s: any) => s.serviceId === arr._sourceService);
             if (!selection || !selection.enabledRouteIds || selection.enabledRouteIds.length === 0) return true;
+            if (selection.exactRouteIds && arr.routeId) return selection.exactRouteIds.has(arr.routeId);
             if (!arr.routeId && !arr.routeShortName) return true;
             if (arr.routeId && selection.enabledRouteIds.includes(arr.routeId)) return true;
             if (arr.routeShortName && selection.enabledRouteIds.includes(arr.routeShortName)) return true;
@@ -525,7 +542,7 @@ export default function PublishedPage({ shortcode }: { shortcode: string }) {
           return label === arr.routeShortName ? arr : { ...arr, routeShortName: label, _routeName: arr.routeShortName };
         });
 
-        setScheduleData(slide.id, displayArrivals);
+        setScheduleData(slide.id, displayArrivals, answers);
         setFixedRouteDataError(slide.id, false);
         setFixedRouteIsLoading(slide.id, false);
         console.log(`[DATA UPDATE] Fixed route data updated for slide ${slide.id}:`, displayArrivals);

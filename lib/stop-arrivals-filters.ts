@@ -1,4 +1,5 @@
-import type { HeadsignFilter, RouteInfo, ServiceSelection } from '@/stores/fixedRoute';
+import type { RouteInfo } from '@/modules/fixed-routes/store';
+import type { HeadsignFilter, Selection as ServiceSelection } from './currentRouteIds';
 
 interface ArrivalLike {
   routeId?: string;

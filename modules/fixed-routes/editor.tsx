@@ -27,6 +27,7 @@ import { useLocalSaveStatus } from "@/hooks/useLocalSaveStatus";
 import { useImageUploadField } from "@/hooks/useImageUploadField";
 import { fetchAllStops } from "@/services/data-gathering/fetchAllStops";
 import { fetchStopData, MAX_ARRIVALS_PER_SLIDE } from "@/services/data-gathering/fetchStopData";
+import { currentRouteIds, type StopAnswer } from '@/lib/currentRouteIds';
 import { matchesHeadsign } from "@/lib/stop-arrivals-filters";
 import { fetchRoutes } from "@/services/data-gathering/fetchRoutes";
 import { getNicknameSearchTerms } from "@/utils/routeNicknames";
@@ -1319,6 +1320,7 @@ export default function StopArrivalsSlide({
 
     try {
       // Fetch sequentially to avoid overwhelming the API
+      const answers: StopAnswer[] = [];
       const allArrivals: any[] = [];
       // serviceId -> authoritative routes serving the stop (from skids), keyed by
       // route id so peak-only routes stay in the badge list even with no arrivals.
@@ -1337,6 +1339,7 @@ export default function StopArrivalsSlide({
           const tagged = (data?.trains || []).map((item: any) => ({
             destination: item.destination,
             routeId: item.routeId,
+            agencyShortName: item.agencyShortName,
             routeShortName: item.routeShortName,
             routeLongName: item.routeLongName || '',
             routeType: item.routeType,
@@ -1353,6 +1356,7 @@ export default function StopArrivalsSlide({
             _queryStopId: q.stopId,
           }));
           allArrivals.push(...tagged);
+          if (data) answers.push({ serviceId: q.serviceId, stopId: q.stopId, routes: data.routes });
         } catch (err) {
           failedCount++;
           console.warn('[StopArrivals] Failed to fetch arrivals:', err);
@@ -1410,9 +1414,12 @@ export default function StopArrivalsSlide({
         // The preview filters each column and removes past and repeated departures within it.
         filteredArrivals = [...allArrivals].sort(byScheduledTime);
       } else {
+        const saved = [...activeSelections, ...(columnServiceSelections?.[0] || []), ...(columnServiceSelections?.[1] || [])];
+        const serviceSelections = activeSelections.map(s => currentRouteIds(s, answers, allArrivals, saved).selection);
         const routeFilteredArrivals = offsetArrivals.filter(arr => {
           const selection = serviceSelections.find((s: { serviceId: any; }) => s.serviceId === arr._sourceService);
           if (!selection || !selection.enabledRouteIds || selection.enabledRouteIds.length === 0) return true;
+          if (selection.exactRouteIds && arr.routeId) return selection.exactRouteIds.has(arr.routeId);
           if (!arr.routeId && !arr.routeShortName) return true;
           if (arr.routeId && selection.enabledRouteIds.includes(arr.routeId)) return true;
           if (arr.routeShortName && selection.enabledRouteIds.includes(arr.routeShortName)) return true;
@@ -1473,7 +1480,7 @@ export default function StopArrivalsSlide({
       }
       setDiscoveredRoutes(nextDiscovered);
 
-      setScheduleData(slideId, displayArrivals);
+      setScheduleData(slideId, displayArrivals, answers);
       useFixedRouteStore.getState().setDataError(slideId, false);
     } catch (error) {
       console.error("Error fetching stop data:", error);
